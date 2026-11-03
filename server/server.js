@@ -5,6 +5,7 @@ const cors = require('cors');
 const http = require('http');
 const { Server } = require('socket.io');
 const Message = require('./models/Message');
+const seedData = require('./seed');
 
 const app = express();
 const server = http.createServer(app);
@@ -21,21 +22,61 @@ app.use(express.json());
 
 // Database Connection
 let isConnected = false;
+let isConnecting = false;
+let hasLoggedWarning = false;
+
 const connectDB = async () => {
-  if (isConnected) return;
+  if (mongoose.connection.readyState === 1) {
+    isConnected = true;
+    return true;
+  }
+  if (isConnecting) return false;
+  isConnecting = true;
+
   try {
     const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
     if (!mongoUri) {
       throw new Error('MONGO_URI is not defined in environment variables.');
     }
-    const conn = await mongoose.connect(mongoUri, {
-      serverSelectionTimeoutMS: 10000
+    await mongoose.connect(mongoUri, {
+      serverSelectionTimeoutMS: 4000
     });
-    isConnected = true;
-    console.log(`✅ MongoDB Atlas Connected: ${conn.connection.host} | DB: ${conn.connection.name}`);
+
+    if (mongoose.connection.readyState === 1) {
+      isConnected = true;
+      console.log(`\n🎉 ✅ MongoDB Atlas Connected Successfully: ${mongoose.connection.host} | DB: ${mongoose.connection.name}`);
+
+      // Auto-seed initial mentors if the database is empty
+      try {
+        const User = require('./models/User');
+        const userCount = await User.countDocuments();
+        if (userCount === 0) {
+          console.log('🌱 Database is empty. Seeding initial mentor profiles...');
+          await seedData();
+        }
+      } catch (seedErr) {
+        console.error('⚠️ Seeding note:', seedErr.message);
+      }
+      return true;
+    }
+    return false;
   } catch (error) {
-    console.error('❌ MongoDB Connection Error:', error.message);
-    process.exit(1);
+    if (!hasLoggedWarning) {
+      hasLoggedWarning = true;
+      console.error('\n❌ MongoDB Atlas Connection Error:', error.message);
+      console.log('\n================================================================');
+      console.log('⚠️  ATLAS IP WHITELIST REQUIRED:');
+      console.log('   MongoDB Atlas is blocking the connection because your IP is not whitelisted.');
+      console.log('   1. Go to https://cloud.mongodb.com');
+      console.log('   2. Click "Network Access" under Security in the left sidebar');
+      console.log('   3. Click "Add IP Address"');
+      console.log('   4. Choose "Allow Access from Anywhere" (0.0.0.0/0) and click Confirm');
+      console.log('================================================================');
+      console.log('⏳ Waiting for IP to be whitelisted... Auto-retrying every 10 seconds.\n');
+    }
+    return false;
+  } finally {
+    isConnecting = false;
   }
 };
 
@@ -80,7 +121,7 @@ app.get('/', (req, res) => {
   res.send('API is running...');
 });
 
-// Import Routes (To be created)
+// Import Routes
 const authRoutes = require('./routes/auth');
 const profileRoutes = require('./routes/profile');
 const matchingRoutes = require('./routes/matching');
@@ -101,6 +142,15 @@ const PORT = process.env.PORT || 5000;
 
 async function startServer() {
   await connectDB();
+  if (mongoose.connection.readyState !== 1) {
+    const retryInterval = setInterval(async () => {
+      const ok = await connectDB();
+      if (ok) {
+        clearInterval(retryInterval);
+      }
+    }, 10000);
+  }
+
   server.listen(PORT, () => {
     console.log(`\n========================================`);
     console.log(`🚀 Server running on port ${PORT}`);
