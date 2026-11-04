@@ -11,7 +11,6 @@ const cors = require('cors');
 const http = require('http');
 const { Server } = require('socket.io');
 const Message = require('./models/Message');
-const seedData = require('./seed');
 
 const app = express();
 const server = http.createServer(app);
@@ -51,18 +50,6 @@ const connectDB = async () => {
     if (mongoose.connection.readyState === 1) {
       isConnected = true;
       console.log(`\n🎉 ✅ MongoDB Atlas Connected Successfully: ${mongoose.connection.host} | DB: ${mongoose.connection.name}`);
-
-      // Auto-seed initial mentors if the database is empty
-      try {
-        const User = require('./models/User');
-        const userCount = await User.countDocuments();
-        if (userCount === 0) {
-          console.log('🌱 Database is empty. Seeding initial mentor profiles...');
-          await seedData();
-        }
-      } catch (seedErr) {
-        console.error('⚠️ Seeding note:', seedErr.message);
-      }
       return true;
     }
     return false;
@@ -98,7 +85,6 @@ io.on('connection', (socket) => {
   socket.on('send_message', async (data) => {
     console.log('📨 Message received on server:', data);
     try {
-      // Save message to database
       const newMessage = new Message({
         room: data.room,
         sender: data.senderId,
@@ -109,7 +95,6 @@ io.on('connection', (socket) => {
       await newMessage.save();
       console.log('✅ Message saved to DB:', data.message.substring(0, 20) + '...');
 
-      // Emit to others in room
       socket.to(data.room).emit('receive_message', data);
       console.log(`📤 Message emitted to room: ${data.room}`);
     } catch (err) {
@@ -122,12 +107,11 @@ io.on('connection', (socket) => {
   });
 });
 
-// Routes Placeholder
+// Routes
 app.get('/', (req, res) => {
   res.send('API is running...');
 });
 
-// Import Routes
 const authRoutes = require('./routes/auth');
 const profileRoutes = require('./routes/profile');
 const matchingRoutes = require('./routes/matching');
@@ -142,7 +126,7 @@ app.use('/api/sessions', sessionRoutes);
 app.use('/api/gamification', gamificationRoutes);
 app.use('/api/meetings', meetingsRoutes);
 app.use('/api/chat', require('./routes/chat'));
-app.use('/api/debug', require('./routes/debug')); // Debug route for viewing info
+app.use('/api/debug', require('./routes/debug'));
 
 const PORT = process.env.PORT || 5000;
 
