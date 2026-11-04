@@ -343,6 +343,12 @@ const Dashboard = () => {
                                 <p className="text-slate-500 text-xs uppercase font-bold tracking-wider">Account Type</p>
                                 <p className="font-medium text-slate-900 capitalize">{user?.role}</p>
                             </div>
+                            <div>
+                                <p className="text-slate-500 text-xs uppercase font-bold tracking-wider">Gender</p>
+                                <p className="font-medium text-slate-900 capitalize flex items-center gap-1.5">
+                                    {user?.gender === 'female' ? '👩 Female' : user?.gender === 'male' ? '👨 Male' : user?.gender || 'Not specified'}
+                                </p>
+                            </div>
                         </div>
 
                         {user?.role === 'mentor' && (

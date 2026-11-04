@@ -21,9 +21,10 @@ exports.findMentors = async (req, res) => {
         let filteredMentors = mentors.filter(m => m.user && m.user.role === 'mentor');
 
         // Filter by gender if provided
-        if (gender && gender !== 'any') {
+        if (gender && gender !== 'any' && gender !== 'all') {
+            const targetGender = gender.toLowerCase().trim();
             filteredMentors = filteredMentors.filter(m =>
-                m.user && m.user.gender && m.user.gender.toLowerCase() === gender.toLowerCase()
+                m.user && m.user.gender && m.user.gender.toLowerCase() === targetGender
             );
         }
 

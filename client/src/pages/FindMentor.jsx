@@ -3,36 +3,41 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { API_URL } from '../config';
 
-
 const FindMentor = () => {
     const [mentors, setMentors] = useState([]);
     const [skill, setSkill] = useState('');
     const [gender, setGender] = useState('any');
     const [loading, setLoading] = useState(false);
 
-    const searchMentors = async () => {
+    const fetchMentors = async (targetSkill = skill, targetGender = gender) => {
         setLoading(true);
         try {
             const token = localStorage.getItem('token');
-            const res = await axios.get(`${API_URL}/api/matching/find?skill=${skill}&gender=${gender}`, {
+            const res = await axios.get(`${API_URL}/api/matching/find?skill=${encodeURIComponent(targetSkill)}&gender=${encodeURIComponent(targetGender)}`, {
                 headers: token ? { 'x-auth-token': token } : {}
             });
 
             setMentors(res.data);
         } catch (err) {
-            console.error(err);
+            console.error('Error fetching mentors:', err);
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
-        searchMentors();
+        fetchMentors('', 'any');
     }, []);
 
     const onSubmit = (e) => {
         e.preventDefault();
-        searchMentors();
+        fetchMentors(skill, gender);
+    };
+
+    const handleGenderChange = (e) => {
+        const newGender = e.target.value;
+        setGender(newGender);
+        fetchMentors(skill, newGender);
     };
 
     const currentUser = JSON.parse(localStorage.getItem('user'));
@@ -62,19 +67,10 @@ const FindMentor = () => {
                     <span className="text-sm font-bold text-slate-500 uppercase tracking-wider">Gender:</span>
                     <select
                         value={gender}
-                        onChange={(e) => {
-                            setGender(e.target.value);
-                            // Auto trigger search on change
-                            const newGender = e.target.value;
-                            const token = localStorage.getItem('token');
-                            axios.get(`${API_URL}/api/matching/find?skill=${skill}&gender=${newGender}`, {
-                                headers: token ? { 'x-auth-token': token } : {}
-                            }).then(res => setMentors(res.data));
-
-                        }}
-                        className="bg-transparent focus:outline-none text-slate-700 font-bold"
+                        onChange={handleGenderChange}
+                        className="bg-transparent focus:outline-none text-slate-700 font-bold cursor-pointer"
                     >
-                        <option value="any">Any</option>
+                        <option value="any">All</option>
                         <option value="male">Male</option>
                         <option value="female">Female</option>
                     </select>
@@ -91,9 +87,10 @@ const FindMentor = () => {
                         [...mentors]
                             .sort((a, b) => (b.points || 0) - (a.points || 0))
                             .map((mentor, index) => {
-                                const isMe = currentUser && mentor.user._id === currentUser.id;
+                                const isMe = currentUser && mentor.user?._id === currentUser.id;
                                 const rank = index + 1;
                                 const isTop3 = rank <= 3;
+                                const userGender = mentor.user?.gender ? mentor.user.gender.toLowerCase() : null;
 
                                 return (
                                     <div key={mentor._id} className={`bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-xl hover:-translate-y-1 transition-all relative group ${isMe ? 'ring-2 ring-accent-500 ring-offset-4' : ''} ${isTop3 ? 'border-primary-200' : ''}`}>
@@ -121,12 +118,12 @@ const FindMentor = () => {
                                                     rank === 3 ? 'bg-orange-50 border-orange-200 text-orange-700' :
                                                         'bg-primary-50 border-primary-50 text-primary-600'
                                                 }`}>
-                                                {mentor.user.name.charAt(0)}
+                                                {mentor.user?.name ? mentor.user.name.charAt(0) : 'M'}
                                             </div>
                                             <div>
                                                 <p className="text-sm font-bold text-primary-600 mb-0.5">{mentor.university}</p>
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <h3 className="text-lg font-bold text-slate-900 line-clamp-1">{mentor.user.name}</h3>
+                                                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                                    <h3 className="text-lg font-bold text-slate-900 line-clamp-1">{mentor.user?.name || 'Mentor'}</h3>
                                                     <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-tighter ${mentor.level === 'Gold' ? 'bg-yellow-500 text-white' :
                                                         mentor.level === 'Silver' ? 'bg-slate-400 text-white' :
                                                             mentor.level === 'Bronze' ? 'bg-orange-600 text-white' :
@@ -134,10 +131,13 @@ const FindMentor = () => {
                                                         }`}>
                                                         {mentor.level || 'Rookie'}
                                                     </span>
-                                                    {mentor.user?.gender && (
-                                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${mentor.user.gender === 'female' ? 'bg-pink-100 text-pink-600' :
-                                                            mentor.user.gender === 'male' ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-600'}`}>
-                                                            {mentor.user.gender.charAt(0).toUpperCase()}
+                                                    {userGender && (
+                                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                                            userGender === 'female' ? 'bg-pink-100 text-pink-700 border border-pink-200' :
+                                                            userGender === 'male' ? 'bg-blue-100 text-blue-700 border border-blue-200' : 
+                                                            'bg-slate-100 text-slate-700 border border-slate-200'
+                                                        }`}>
+                                                            {userGender === 'female' ? '♀ Female' : userGender === 'male' ? '♂ Male' : 'Other'}
                                                         </span>
                                                     )}
                                                 </div>
@@ -146,20 +146,20 @@ const FindMentor = () => {
                                         </div>
                                         <p className="text-slate-600 mb-6 line-clamp-3 text-sm leading-relaxed min-h-[60px]">{mentor.bio}</p>
                                         <div className="flex flex-wrap gap-2 mb-6 h-[64px] overflow-hidden content-start">
-                                            {mentor.skills.slice(0, 4).map((s, index) => (
+                                            {mentor.skills?.slice(0, 4).map((s, index) => (
                                                 <span key={index} className="bg-slate-50 text-slate-600 px-3 py-1 rounded-lg text-[11px] font-bold border border-slate-100">
                                                     {s}
                                                 </span>
                                             ))}
-                                            {mentor.skills.length > 4 && (
+                                            {mentor.skills?.length > 4 && (
                                                 <span className="text-[10px] font-bold text-slate-400 self-center">+{mentor.skills.length - 4} more</span>
                                             )}
                                         </div>
                                         <div className="flex justify-between items-center mt-auto pt-4 border-t border-slate-50">
                                             <div className="flex items-center text-amber-500">
                                                 <span className="text-lg">★</span>
-                                                <span className="ml-1 font-bold">{mentor.rating.toFixed(1)}</span>
-                                                <span className="text-slate-400 text-[10px] ml-1 font-bold uppercase tracking-tighter">({mentor.reviewCount} REVIEWS)</span>
+                                                <span className="ml-1 font-bold">{mentor.rating ? mentor.rating.toFixed(1) : '5.0'}</span>
+                                                <span className="text-slate-400 text-[10px] ml-1 font-bold uppercase tracking-tighter">({mentor.reviewCount || 0} REVIEWS)</span>
                                             </div>
                                             {isMe ? (
                                                 <Link
@@ -171,7 +171,7 @@ const FindMentor = () => {
                                             ) : (
                                                 <div className="flex gap-2">
                                                     <Link
-                                                        to={`/chat?room=${currentUser?.id < mentor.user._id ? currentUser?.id + '_' + mentor.user._id : mentor.user._id + '_' + currentUser?.id}&name=${mentor.user.name}`}
+                                                        to={`/chat?room=${currentUser?.id < mentor.user?._id ? currentUser?.id + '_' + mentor.user?._id : mentor.user?._id + '_' + currentUser?.id}&name=${mentor.user?.name}`}
                                                         className="bg-indigo-50 text-indigo-700 px-3 py-2 rounded-xl hover:bg-indigo-100 text-sm font-bold transition-all border border-indigo-100 flex items-center justify-center"
                                                     >
                                                         Chat
