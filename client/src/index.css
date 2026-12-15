@@ -9,26 +9,113 @@
     @apply bg-slate-50 text-slate-900 font-sans antialiased;
   }
 
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    @apply font-heading font-bold text-slate-900;
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading font-semibold tracking-tight;
+    text-wrap: balance;
+  }
+
+  a, button, select, input, textarea, tbody tr {
+    @apply transition-colors;
+  }
+
+  svg.lucide {
+    @apply shrink-0;
+    stroke-width: 1.8;
+  }
+
+  input, textarea, select {
+    @apply min-w-0 placeholder:text-slate-500;
+  }
+
+  button:disabled {
+    @apply cursor-not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme('colors.primary.600');
+    outline-offset: 3px;
   }
 }
 
 @layer components {
+  .btn-primary, .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold shadow-sm transition duration-200;
+  }
+
   .btn-primary {
-    @apply bg-primary-600 text-white px-6 py-3 rounded-xl font-medium hover:bg-primary-700 transition-colors duration-200 shadow-lg shadow-primary-500/30;
+    @apply bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800;
   }
 
   .btn-secondary {
-    @apply bg-white text-primary-600 border-2 border-primary-100 px-6 py-3 rounded-xl font-medium hover:bg-primary-50 hover:border-primary-200 transition-colors duration-200;
+    @apply bg-white text-primary-700 border border-primary-200 hover:bg-primary-50 hover:border-primary-300;
   }
 
   .card {
-    @apply bg-white rounded-2xl shadow-sm border border-slate-100 p-6 hover:shadow-md transition-shadow duration-200;
+    @apply bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6;
+  }
+
+  .interactive-card {
+    @apply card transition hover:border-primary-200 hover:shadow-md;
+  }
+
+  .section-heading {
+    @apply flex items-center gap-3 text-xl sm:text-2xl mb-5 text-slate-900;
+  }
+
+  .section-heading > svg {
+    @apply h-9 w-9 p-2 rounded-xl bg-primary-50 text-primary-600;
+  }
+
+  .p2p-nav-link {
+    @apply relative flex items-center gap-2 px-3 py-3 text-sm font-medium text-slate-600 transition-colors duration-200 hover:text-primary-700 lg:h-16 lg:px-1;
+  }
+
+  .p2p-nav-link[aria-current="page"] {
+    @apply text-primary-700;
+  }
+
+  @screen lg {
+    .p2p-nav-link::after {
+      content: '';
+      @apply absolute inset-x-1 bottom-0 h-[3px] rounded-t-full bg-primary-600 scale-x-0 motion-safe:transition-transform duration-200;
+    }
+    .p2p-nav-link[aria-current="page"]::after {
+      @apply scale-x-100;
+    }
+  }
+
+  .auth-input {
+    @apply w-full pl-10 pr-3 h-11 rounded-lg sm:text-sm bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-primary-600 focus:ring-4 focus:ring-primary-50 transition duration-200;
+  }
+
+  .auth-panel {
+    @apply card my-6 sm:my-10 sm:p-8 shadow-md;
+  }
+
+  .auth-panel input:not([type=radio]), .auth-panel select {
+    @apply bg-white border-slate-300;
+  }
+
+  .welcome-panel {
+    @apply relative isolate overflow-hidden flex flex-wrap items-center justify-between gap-5 rounded-2xl bg-primary-800 text-white px-6 py-7 sm:p-8;
+    background-image: linear-gradient(110deg, theme('colors.primary.900'), theme('colors.primary.600'));
+  }
+
+  .welcome-panel::after {
+    content: '';
+    @apply absolute inset-y-0 right-0 w-1/2 pointer-events-none -z-10;
+    background: repeating-radial-gradient(circle at 80% 180%, transparent 0 21px, rgb(255 255 255 / 0.09) 22px 23px);
+  }
+
+  .metric-icon {
+    @apply grid place-items-center h-10 w-10 rounded-xl bg-primary-50 text-primary-700 shrink-0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

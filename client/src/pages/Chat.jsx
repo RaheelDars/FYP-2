@@ -5,136 +5,95 @@ import axios from 'axios';
 import { Send, User, Clock, ArrowLeft, MessageSquare } from 'lucide-react';
 import { API_URL } from '../config';
 
-const socket = io.connect(API_URL);
-
-
-
 const Chat = () => {
-    const [searchParams] = useSearchParams();
+    const [params] = useSearchParams();
     const navigate = useNavigate();
-    const room = searchParams.get('room');
-
-    const [user, setUser] = useState(JSON.parse(localStorage.getItem('user')));
-    const [currentMessage, setCurrentMessage] = useState("");
+    const user = JSON.parse(localStorage.getItem('user'));
+    const peer = params.get('peer');
+    const room = peer ? [user.id, peer].sort().join('_') : params.get('room');
+    const [roomInput, setRoomInput] = useState('');
+    const [currentMessage, setCurrentMessage] = useState('');
     const [messageList, setMessageList] = useState([]);
+    const [inbox, setInbox] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [sending, setSending] = useState(false);
     const scrollRef = useRef();
-
-    // State for joining a room manually
-    const [roomInput, setRoomInput] = useState("");
-    const [isJoined, setIsJoined] = useState(!!room);
+    const connection = useRef();
 
     useEffect(() => {
-        if (!room && !isJoined) {
-            // Do not redirect, just wait for user input
+        const token = localStorage.getItem('token');
+        const headers = { 'x-auth-token': token };
+        setError('');
+        if (!room) {
+            axios.get(API_URL + '/api/chat/inbox', { headers }).then(res => setInbox(res.data))
+                .catch(() => setError('Could not load conversations.'));
             return;
         }
-
-        const activeRoom = room || roomInput;
-        if (!activeRoom) return;
-
-        // Fetch history and join logic
-        const initChat = async () => {
+        const socket = io(API_URL, { auth: { token } });
+        connection.current = socket;
+        setCurrentMessage('');
+        setMessageList([]);
+        setLoading(true);
+        setSending(false);
+        function merge(messages) {
+            setMessageList(list => Array.from(new Map([...list, ...messages].map(m => [m._id, m])).values())
+                .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)));
+        }
+        socket.on('receive_message', msg => {
+            if (msg.room === room) merge([msg]);
+        });
+        socket.on('connect_error', () => setError('Cannot connect. Check your connection or sign in again.'));
+        socket.on('disconnect', () => {
             setLoading(true);
-            await fetchHistory(activeRoom);
-            socket.emit("join_room", activeRoom);
-            setLoading(false);
-        };
-
-        initChat();
-
-        const messageHandler = (data) => {
-            setMessageList((list) => [...list, data]);
-        };
-
-        socket.on("receive_message", messageHandler);
-
+            setError('Connection lost. Reconnecting...');
+        });
+        socket.on('connect', () => {
+            socket.timeout(10000).emit('join_room', room, async (err, joined) => {
+                if (connection.current !== socket) return;
+                if (err || !joined) return setError('Unable to join this room.');
+                setError('');
+                try {
+                    const res = await axios.get(API_URL + '/api/chat/history/' + encodeURIComponent(room), { headers });
+                    if (connection.current === socket) merge(res.data);
+                } catch {
+                    if (connection.current === socket) setError('Could not load previous messages.');
+                } finally {
+                    if (connection.current === socket && socket.connected) setLoading(false);
+                }
+            });
+        });
         return () => {
-            socket.off("receive_message", messageHandler);
+            connection.current = null;
+            socket.removeAllListeners();
+            socket.disconnect();
         };
-    }, [room, isJoined, roomInput]);
+    }, [room]);
 
     useEffect(() => {
-        socket.on("connect", () => {
-            console.log("✅ Socket connected to server:", socket.id);
-        });
-
-        socket.on("disconnect", () => {
-            console.log("❌ Socket disconnected from server");
-        });
-
-        return () => {
-            socket.off("connect");
-            socket.off("disconnect");
-        };
-    }, []);
-
-    useEffect(() => {
-        scrollRef.current?.scrollIntoView({ behavior: "smooth" });
+        scrollRef.current?.scrollIntoView({ block: 'nearest' });
     }, [messageList]);
 
-    const fetchHistory = async (roomName) => {
-        try {
-            console.log('Fetching history for room:', roomName);
-            const token = localStorage.getItem('token');
-            const res = await axios.get(`${API_URL}/api/chat/history/${roomName}`, {
+    function sendMessage() {
+        const socket = connection.current;
+        if (!currentMessage.trim() || sending || loading || !socket?.connected) return;
+        setSending(true);
+        socket.timeout(10000).emit('send_message', { room, message: currentMessage }, (err, saved) => {
+            if (connection.current !== socket) return;
+            setSending(false);
+            if (err || !saved) return setError('Delivery unconfirmed. Check the conversation before retrying.');
+            setError('');
+            setCurrentMessage('');
+        });
+    }
 
-                headers: { 'x-auth-token': token }
-            });
+    function joinRoom() {
+        if (roomInput.trim()) navigate('/chat?room=' + encodeURIComponent(roomInput.trim()));
+    }
 
-            console.log('History received:', res.data.length, 'messages');
-            const history = res.data.map(m => ({
-                room: m.room,
-                author: m.senderName,
-                message: m.message,
-                time: m.time,
-                senderId: m.sender
-            }));
-
-            setMessageList(history);
-        } catch (err) {
-            console.error('Error fetching chat history:', err);
-        }
-    };
-
-    const sendMessage = async () => {
-        const activeRoom = room || roomInput;
-        try {
-            if (currentMessage.trim() === "") return;
-            if (!user) {
-                console.error('No user found in localStorage');
-                return;
-            }
-
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-            const messageData = {
-                room: activeRoom,
-                author: user.name,
-                senderId: user.id || user._id,
-                message: currentMessage,
-                time: timeStr,
-            };
-
-            await socket.emit("send_message", messageData);
-            setMessageList((list) => [...list, messageData]);
-            setCurrentMessage("");
-        } catch (err) {
-            console.error('Error in sendMessage:', err);
-        }
-    };
-
-    const joinRoom = () => {
-        if (roomInput.trim() !== "") {
-            setIsJoined(true);
-            // navigate(`?room=${roomInput}`); // Optional: update URL
-        }
-    };
-
-    if (!isJoined && !room) {
+    if (!room) {
         return (
-            <div className="max-w-md mx-auto mt-20 px-4">
+            <div className="max-w-lg mx-auto mt-8">
                 <button
                     onClick={() => navigate(-1)}
                     className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-6 transition"
@@ -142,12 +101,19 @@ const Chat = () => {
                     <ArrowLeft className="w-5 h-5" />
                     Back
                 </button>
-                <div className="bg-white p-8 rounded-3xl shadow-xl border border-slate-100 text-center">
+                <div className="card text-center sm:p-8">
                     <div className="w-16 h-16 bg-primary-100 text-primary-600 rounded-full flex items-center justify-center mx-auto mb-4">
                         <MessageSquare className="w-8 h-8" />
                     </div>
+                    {error && <p role="alert">{error}</p>}
+                    {inbox.length > 0 && <div className="text-left mb-6">
+                        <h2 className="text-xl mb-2">Direct messages</h2>
+                        {inbox.map(item => <button key={item.room}
+                            className="block w-full text-left py-3 border-b text-primary-700"
+                            onClick={() => navigate('/chat?' + new URLSearchParams(item))}>{item.name}</button>)}
+                    </div>}
                     <h2 className="text-2xl font-bold text-slate-900 mb-2">Join a Chat Room</h2>
-                    <p className="text-slate-500 mb-6">Enter a room ID (e.g. "General", "React-Help") to start chatting.</p>
+                    <p className="text-slate-500 mb-6">Named rooms are public to signed-in users. Enter a room ID (e.g."General","React-Help") to start chatting.</p>
 
                     <input
                         type="text"
@@ -158,7 +124,7 @@ const Chat = () => {
                     />
                     <button
                         onClick={joinRoom}
-                        className="w-full bg-primary-600 text-white py-3 rounded-xl font-bold hover:bg-primary-700 transition shadow-lg shadow-primary-500/30"
+                        className="w-full bg-primary-600 text-white py-3 rounded-xl font-bold hover:bg-primary-700 transition shadow-sm"
                     >
                         Join Room
                     </button>
@@ -168,7 +134,7 @@ const Chat = () => {
     }
 
     return (
-        <div className="max-w-4xl mx-auto mt-6 px-4 pb-10">
+        <div className="max-w-4xl mx-auto mt-5">
             <button
                 onClick={() => navigate(-1)}
                 className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-6 transition"
@@ -177,45 +143,45 @@ const Chat = () => {
                 Back
             </button>
 
-            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 flex flex-col h-[75vh] overflow-hidden">
+            <div className="bg-white rounded-2xl shadow-md border border-slate-200 flex flex-col h-[calc(100dvh-11rem)] min-h-[22rem] overflow-hidden">
                 {/* Header */}
-                <div className="bg-gradient-to-r from-primary-600 to-primary-700 p-4 text-white flex items-center justify-between shadow-md">
+                <div className="bg-gradient-to-r from-primary-800 to-primary-600 p-4 text-white flex items-center justify-between shadow-md">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm">
                             <User className="w-6 h-6 text-white" />
                         </div>
                         <div>
-                            <h3 className="font-bold">Live Mentorship Chat</h3>
-                            <p className="text-xs text-primary-100 opacity-80">Room ID: {room || roomInput}</p>
+                            <h3 className="font-bold">{params.get('name') || 'Live Mentorship Chat'}</h3>
+                            <p className="text-xs text-primary-100 break-all">{peer || inbox.some(item => item.room === room) || /^[a-f0-9]{24}_[a-f0-9]{24}$/i.test(room) ? 'Direct message' : 'Room ID: ' + room}</p>
                         </div>
                     </div>
                 </div>
 
                 {/* Messages Area */}
-                <div className="flex-grow p-6 overflow-y-auto bg-slate-50 space-y-4 custom-scrollbar">
+                <div className="flex-grow p-3 sm:p-6 overflow-y-auto bg-slate-50 space-y-4 custom-scrollbar">
                     {loading ? (
                         <div className="flex justify-center items-center h-full">
                             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
                         </div>
                     ) : messageList.length === 0 ? (
                         <div className="text-center py-10">
-                            <p className="text-slate-400 text-sm">No messages yet. Send a message to start the conversation!</p>
+                            <p className="text-slate-600 text-sm">No messages yet. Send a message to start the conversation!</p>
                         </div>
                     ) : (
                         messageList.map((msg, index) => {
-                            const isMe = user && (msg.senderId === user.id || msg.author === user.name);
+                            const isMe = msg.sender === user.id;
                             return (
                                 <div
                                     key={index}
                                     className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                                 >
                                     <div className={`flex items-center gap-2 mb-1 ${isMe ? 'flex-row-reverse' : ''}`}>
-                                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                                            {isMe ? 'You' : msg.author}
+                                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                            {isMe ? 'You' : msg.senderName}
                                         </span>
                                     </div>
                                     <div
-                                        className={`max-w-[75%] px-4 py-2 shadow-sm ${isMe
+                                        className={`break-words max-w-[85%] sm:max-w-[75%] px-4 py-2 shadow-sm ${isMe
                                             ? 'bg-primary-600 text-white rounded-2xl rounded-tr-none'
                                             : 'bg-white text-slate-800 border border-slate-100 rounded-2xl rounded-tl-none'
                                             }`}
@@ -223,8 +189,8 @@ const Chat = () => {
                                         <p className="text-sm leading-relaxed">{msg.message}</p>
                                     </div>
                                     <div className={`flex items-center gap-1 mt-1 ${isMe ? 'flex-row-reverse' : ''}`}>
-                                        <Clock className="w-3 h-3 text-slate-400" />
-                                        <span className="text-[10px] text-slate-400 uppercase">{msg.time}</span>
+                                        <Clock className="w-3 h-3 text-slate-600" />
+                                        <span className="text-xs text-slate-600 uppercase">{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                     </div>
                                     <div ref={scrollRef} />
                                 </div>
@@ -233,23 +199,24 @@ const Chat = () => {
                     )}
                 </div>
 
-                {/* Input Area */}
-                <div className="p-4 bg-white border-t border-slate-100 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                {error && <p role="alert" className="p-3 text-red-700">{error}</p>}
+                <div className="p-4 bg-white border-t border-slate-100">
                     <div className="flex gap-3 bg-slate-50 p-1.5 rounded-2xl border border-slate-200">
                         <input
                             type="text"
                             value={currentMessage}
+                            maxLength={4000} disabled={sending || loading}
                             placeholder="Type your message here..."
-                            className="flex-grow px-4 py-2 bg-transparent focus:outline-none text-slate-700 text-sm"
+                            className="min-w-0 flex-grow px-4 py-2 bg-transparent focus:outline-none text-slate-700 text-sm"
                             onChange={(event) => setCurrentMessage(event.target.value)}
                             onKeyPress={(event) => {
-                                event.key === "Enter" && sendMessage();
+                                event.key ==="Enter" && sendMessage();
                             }}
                         />
                         <button
                             onClick={sendMessage}
-                            disabled={!currentMessage.trim()}
-                            className="bg-primary-600 text-white p-2.5 rounded-xl hover:bg-primary-700 transition-all hover:scale-105 active:scale-95 disabled:opacity-40 shadow-lg shadow-primary-500/30"
+                            aria-label="Send message" disabled={sending || loading || !currentMessage.trim()}
+                            className="bg-primary-600 text-white p-2.5 rounded-xl hover:bg-primary-700 transition-all  disabled:opacity-40 shadow-sm"
                         >
                             <Send className="w-5 h-5" />
                         </button>

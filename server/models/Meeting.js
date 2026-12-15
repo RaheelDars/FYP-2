@@ -48,6 +48,7 @@ const meetingSchema = new mongoose.Schema({
         min: 1,
         max: 5
     },
+    learnerConfirmed: { type: Boolean, default: false },
     feedback: {
         type: String
     }

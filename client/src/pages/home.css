@@ -1,0 +1,177 @@
+.peer-home {
+    --ink: #161934;
+    background: #fff;
+    color: var(--ink);
+    overflow: clip;
+}
+
+.home-wrap {
+    width: min(1160px, 90%);
+    margin-inline: auto;
+}
+
+.home-hero, .home-mentors {
+    display: grid;
+    grid-template-columns: 1fr 0.97fr;
+    gap: clamp(2rem, 6vw, 6rem);
+    align-items: center;
+}
+
+.home-hero {
+    padding-block: clamp(3rem, 5vw, 5rem);
+    grid-template-columns: 46% 52%;
+    gap: 2%;
+}
+
+.home-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: #4338ca;
+    text-transform: uppercase;
+    letter-spacing: .13em;
+    font-size: .75rem;
+    font-weight: 700;
+    margin-bottom: 1.4rem;
+}
+
+.home-eyebrow::before {
+    content: '';
+    height: 2px;
+    width: 2rem;
+    background: currentColor;
+}
+
+.home-intro h1 {
+    font-size: min(5.6vw, 4.55rem);
+    font-weight: 700;
+    letter-spacing: -.055em;
+    line-height: 1.02;
+}
+
+.home-intro h1 span {
+    position: relative;
+    color: #4f46e5;
+}
+.home-intro h1 svg {
+    position: absolute;
+    width: 100%;
+    left: 0;
+    bottom: -.09em;
+}
+
+.home-copy {
+    max-width: 29rem;
+    color: #475569;
+    font-size: clamp(1rem, 1.36vw, 1.125rem);
+    line-height: 1.7;
+    margin-top: 1.5rem;
+}
+
+.home-art { width: 105%; max-width: none; height: auto; }
+.home-intro { min-width: 0; }
+.mentor-search {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    max-width: 30rem;
+    margin-top: 1.6rem;
+    padding: .4rem .4rem .4rem 1rem;
+    background: white;
+    color: #64748b;
+    border: 1px solid #cbd5e1;
+    border-radius: 1rem;
+    box-shadow: 0 6px 18px #1619340d;
+    transition: border-color .2s, box-shadow .2s;
+}
+.mentor-search:focus-within {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px #e0e7ff;
+}
+.mentor-search input[type=search] {
+    min-width: 0;
+    flex: 1;
+    padding: 0;
+    background: transparent;
+    color: var(--ink);
+    border: none;
+    outline: none;
+    box-shadow: none;
+}
+.mentor-search input::placeholder { color: #64748b; }
+.mentor-search .btn-primary { min-height: 2.9rem; border-radius: .7rem; }
+.peer-home > section:last-child { border-top: 1px solid #e2e8f0; }
+
+.home-section { padding-block: clamp(3.5rem, 6vw, 6rem); }
+.home-title {
+    font-size: clamp(2.2rem, 3.65vw, 3.4rem);
+    font-weight: 700;
+    line-height: 1.12;
+    letter-spacing: -.045em;
+}
+.home-steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(1.5rem, 4vw, 4rem);
+    margin-top: 2.5rem;
+}
+.step-marker {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: #4f46e5;
+    font-size: .875rem;
+    font-weight: 600;
+}
+.step-marker::before {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background-color: #c7d2fe;
+}
+.step-marker svg { order: -1; box-sizing: content-box; padding: .75rem; background: white; border: 1px solid #e0e7ff; border-radius: .875rem; }
+.landing-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    color: #4338ca;
+    font-size: .9375rem;
+    font-weight: 600;
+}
+.landing-link:hover { color: #312e81; }
+
+@media (max-width: 850px) {
+    .home-hero, .home-mentors, .home-steps { grid-template-columns: minmax(0, 1fr); }
+    .home-hero, .home-mentors { max-width: 35rem; }
+    .home-hero { padding-block: 3rem; }
+    .home-intro h1 { font-size: min(12vw, 4.5rem); }
+    .home-steps { gap: 2rem; }
+    .home-copy { margin-top: 1.125rem; }
+}
+@media (max-width: 480px) {
+    .mentor-search { gap: .5rem; padding-left: .65rem; }
+    .mentor-search .btn-primary { padding-inline: .85rem; }
+    .mentor-search button svg { display: none; }
+    .home-art { width: 100%; }
+}
+@keyframes underline-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+    .home-intro > * { animation: peer-enter .55s ease-out backwards; }
+    .home-intro h1 { animation-delay: .06s; }
+    .home-intro .home-copy { animation-delay: .12s; }
+    .home-intro > div { animation-delay: .18s; }
+    .home-intro h1 path { stroke-dasharray: 1; animation: underline-draw .45s .3s ease-out both; }
+    .home-art { animation: peer-enter .65s .12s ease-out backwards; }
+    @supports (animation-timeline: view()) {
+        .home-steps li, .home-mentors > div {
+            animation: peer-enter linear both;
+            animation-timeline: view();
+            animation-range: entry 0% entry 30%;
+        }
+    }
+}
+@keyframes peer-enter {
+    from { opacity: 0; transform: translateY(15px); }
+    to { opacity: 1; transform: translateY(0); }
+}

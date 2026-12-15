@@ -45,6 +45,7 @@ exports.getMySessions = async (req, res) => {
             .populate('learner', ['name', 'avatar'])
             .populate({
                 path: 'mentor',
+                select: 'user',
                 populate: { path: 'user', select: 'name avatar' }
             })
             .sort({ scheduledAt: 1 });
@@ -66,8 +67,15 @@ exports.updateSessionStatus = async (req, res) => {
             return res.status(404).json({ message: 'Session not found' });
         }
 
-        // Verify user is part of the session
-        // In a real app, strict checks on who can do what (e.g. only mentor can accept)
+        const mentor = await MentorProfile.exists({ _id: session.mentor, user: req.user.id });
+        const learner = session.learner.toString() === req.user.id;
+        if (!mentor && !learner) return res.sendStatus(403);
+        if (!['accepted', 'scheduled', 'completed', 'cancelled'].includes(status) ||
+            (['accepted', 'scheduled'].includes(status) && !mentor) ||
+            ['completed', 'cancelled'].includes(session.status) ||
+            (status === 'completed' && session.scheduledAt > new Date())) {
+            return res.status(400).json({ message: 'Invalid session update.' });
+        }
 
         session.status = status;
         await session.save();

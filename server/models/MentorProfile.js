@@ -10,6 +10,8 @@ const MentorProfileSchema = new mongoose.Schema({
     isApproved: { type: Boolean, default: true },
     rating: { type: Number, default: 5 },
     reviewCount: { type: Number, default: 0 },
+    lifetimePoints: Number,
+    premiumTheme: { type: Boolean, default: false },
     points: { type: Number, default: 0 },
     level: {
         type: String,

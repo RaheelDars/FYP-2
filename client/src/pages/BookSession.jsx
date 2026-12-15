@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { Calendar, Clock, Video, CheckCircle, X, ArrowLeft } from 'lucide-react';
+import { ScheduleFields, useSchedule } from '../components/SessionTime';
+import { Calendar, Video, CheckCircle, X, ArrowLeft } from 'lucide-react';
 import { API_URL } from '../config';
 
 
@@ -17,12 +18,10 @@ const BookSession = () => {
 
     const [formData, setFormData] = useState({
         subject: '',
-        description: '',
-        date: '',
-        time: '',
-        duration: '60'
+        description: ''
     });
 
+    const schedule = useSchedule();
     const [error, setError] = useState('');
 
     useEffect(() => {
@@ -57,12 +56,9 @@ const BookSession = () => {
         try {
             const token = localStorage.getItem('token');
 
-            // Combine date and time
-            const dateStr = `${formData.date}T${formData.time}`;
-            const scheduledAt = new Date(dateStr);
-
-            if (isNaN(scheduledAt.getTime())) {
-                setError('Please select a valid date and time');
+            const scheduledAt = schedule.start;
+            if (!schedule.valid || !(scheduledAt > new Date())) {
+                setError('Please select a future date and time');
                 setSubmitting(false);
                 return;
             }
@@ -72,7 +68,7 @@ const BookSession = () => {
                 subject: formData.subject,
                 description: formData.description,
                 scheduledAt: scheduledAt.toISOString(),
-                duration: parseInt(formData.duration)
+                duration: Number(schedule.duration)
             };
 
             const res = await axios.post(
@@ -93,9 +89,13 @@ const BookSession = () => {
         }
     };
 
-    const copyMeetingLink = () => {
-        navigator.clipboard.writeText(createdMeeting.meetingLink);
-        alert('Meeting link copied to clipboard!');
+    const copyMeetingLink = async () => {
+        try {
+            await navigator.clipboard.writeText(createdMeeting.meetingLink);
+            alert('Meeting link copied to clipboard!');
+        } catch {
+            alert('Select the meeting link and copy it manually.');
+        }
     };
 
     const addToCalendar = () => {
@@ -126,14 +126,14 @@ const BookSession = () => {
     // Success Modal
     if (showSuccess && createdMeeting) {
         return (
-            <div className="max-w-2xl mx-auto mt-10 px-4">
+            <div className="max-w-2xl mx-auto my-7">
                 <div className="card bg-gradient-to-br from-green-50 to-white border-green-200">
                     <div className="text-center mb-6">
                         <div className="w-16 h-16 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
                             <CheckCircle className="w-10 h-10 text-white" />
                         </div>
                         <h2 className="text-2xl font-bold text-slate-900 mb-2">Meeting Booked Successfully! 🎉</h2>
-                        <p className="text-slate-600">Your Google Meet session has been created and calendar invites have been sent.</p>
+                        <p className="text-slate-600">Your {createdMeeting.meetingLink?.includes('meet.jit.si/') ? 'Jitsi Meet' : 'Google Meet'} link is ready. Both participants can access it from their dashboards.</p>
                     </div>
 
                     <div className="bg-white rounded-xl p-6 mb-6 border border-green-100">
@@ -167,11 +167,12 @@ const BookSession = () => {
                             </div>
 
                             <div>
-                                <p className="text-slate-500 font-medium mb-2">Google Meet Link</p>
+                                <p className="text-slate-500 font-medium mb-2">Video Meeting Link</p>
                                 <div className="flex gap-2">
                                     <input
                                         type="text"
                                         value={createdMeeting.meetingLink}
+                                        aria-label="Meeting link"
                                         readOnly
                                         className="flex-1 px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-sm"
                                     />
@@ -186,7 +187,7 @@ const BookSession = () => {
                         </div>
                     </div>
 
-                    <div className="flex gap-3">
+                    <div className="flex flex-col sm:flex-row gap-3">
                         <button
                             onClick={addToCalendar}
                             className="flex-1 btn-primary flex items-center justify-center gap-2"
@@ -207,7 +208,7 @@ const BookSession = () => {
     }
 
     return (
-        <div className="max-w-3xl mx-auto mt-10 px-4">
+        <div className="max-w-3xl mx-auto my-7">
             <button
                 onClick={() => navigate(-1)}
                 className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-6 transition"
@@ -217,11 +218,11 @@ const BookSession = () => {
             </button>
 
             <div className="card">
-                <h1 className="text-3xl font-bold text-slate-900 mb-2">Book a Session</h1>
-                <p className="text-slate-600 mb-6">Schedule a Google Meet session with your mentor</p>
+                <h1 className="text-2xl sm:text-3xl font-semibold text-slate-900 mb-2">Book a Session</h1>
+                <p className="text-slate-600 mb-6">Schedule a video session with your mentor</p>
 
                 {mentor && (
-                    <div className="bg-gradient-to-r from-primary-50 to-secondary-50 rounded-xl p-4 mb-6 border border-primary-100">
+                    <div className="bg-primary-50 rounded-xl p-4 mb-6 border border-primary-100">
                         <div className="flex items-center gap-4">
                             <div className="w-12 h-12 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-xl">
                                 {mentor.user?.name?.charAt(0) || 'M'}
@@ -271,63 +272,14 @@ const BookSession = () => {
                         />
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label className="block text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
-                                <Calendar className="w-4 h-4" />
-                                Date *
-                            </label>
-                            <input
-                                type="date"
-                                name="date"
-                                value={formData.date}
-                                onChange={onChange}
-                                required
-                                min={new Date().toISOString().split('T')[0]}
-                                className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent transition"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
-                                <Clock className="w-4 h-4" />
-                                Time *
-                            </label>
-                            <input
-                                type="time"
-                                name="time"
-                                value={formData.time}
-                                onChange={onChange}
-                                required
-                                className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent transition"
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-bold text-slate-700 mb-2">
-                            Duration *
-                        </label>
-                        <select
-                            name="duration"
-                            value={formData.duration}
-                            onChange={onChange}
-                            required
-                            className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent transition"
-                        >
-                            <option value="30">30 minutes</option>
-                            <option value="60">1 hour</option>
-                            <option value="90">1.5 hours</option>
-                            <option value="120">2 hours</option>
-                        </select>
-                    </div>
+                    <ScheduleFields schedule={schedule} />
 
                     <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
                         <div className="flex gap-3">
                             <Video className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
                             <div className="text-sm text-blue-900">
-                                <p className="font-bold mb-1">Google Meet Integration</p>
-                                <p>A Google Meet link will be automatically created and sent to both you and your mentor via email.</p>
+                                <p className="font-bold mb-1">Video meeting</p>
+                                <p>Your dashboard will show a Google Meet link or a Jitsi Meet link if Google Meet is unavailable.</p>
                             </div>
                         </div>
                     </div>
@@ -345,7 +297,7 @@ const BookSession = () => {
                         ) : (
                             <>
                                 <Video className="w-5 h-5" />
-                                Book Session with Google Meet
+                                Book Session
                             </>
                         )}
                     </button>

@@ -44,14 +44,20 @@ export default {
                 }
             },
             fontFamily: {
-                sans: ['Inter', 'sans-serif'],
-                heading: ['Outfit', 'sans-serif'],
+                sans: ['Inter', 'Segoe UI', 'sans-serif'],
+                heading: ['Outfit', 'Inter', 'Segoe UI', 'sans-serif'],
             },
             borderRadius: {
-                'xl': '1rem',
-                '2xl': '1.5rem',
-                '3xl': '2rem',
-            }
+                xl: '0.75rem',
+                '2xl': '1rem',
+                '3xl': '1.25rem',
+            },
+            boxShadow: {
+                sm: '0 1px 3px rgb(15 23 42 / 0.05)',
+                md: '0 4px 16px rgb(30 41 59 / 0.06)',
+                lg: '0 10px 28px rgb(30 41 59 / 0.09)',
+            },
+            transitionDuration: { DEFAULT: '180ms' },
         },
     },
     plugins: [],

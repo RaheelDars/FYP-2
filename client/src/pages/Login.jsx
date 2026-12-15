@@ -1,7 +1,8 @@
+import AuthLayout, { AuthField } from '../components/AuthLayout';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
-import { Mail, Lock, ArrowRight } from 'lucide-react';
+import { Mail, Lock } from 'lucide-react';
 import { API_URL } from '../config';
 
 
@@ -12,6 +13,8 @@ const Login = () => {
     });
     const [error, setError] = useState('');
     const navigate = useNavigate();
+    const { state } = useLocation();
+    const destination = /^\/(book\/|chat|dashboard|meetings)/.test(state?.from) ? state.from : '/dashboard';
 
     const { email, password } = formData;
 
@@ -24,79 +27,21 @@ const Login = () => {
 
             localStorage.setItem('token', res.data.token);
             localStorage.setItem('user', JSON.stringify(res.data.user)); // Store user info
-            navigate('/dashboard');
+            navigate(res.data.user.role === 'mentor' ? '/dashboard' : destination, { replace: true });
         } catch (err) {
             setError(err.response?.data?.message || 'Login failed');
         }
     };
 
     return (
-        <div className="max-w-md mx-auto mt-10">
-            <div className="card">
-                <div className="text-center mb-8">
-                    <h2 className="text-3xl font-bold text-slate-900">Welcome Back</h2>
-                    <p className="text-slate-600 mt-2">Please enter your details to sign in</p>
-                </div>
-
-                {error && (
-                    <div className="bg-red-50 text-red-600 p-4 rounded-xl mb-6 text-sm flex items-center gap-2 border border-red-100">
-                        {error}
-                    </div>
-                )}
-
-                <form onSubmit={onSubmit} className="space-y-6">
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-2">Email Address</label>
-                        <div className="relative">
-                            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-                            <input
-                                type="email"
-                                name="email"
-                                value={email}
-                                onChange={onChange}
-                                required
-                                className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all"
-                                placeholder="you@example.com"
-                            />
-                        </div>
-                    </div>
-                    <div>
-                        <div className="flex justify-between items-center mb-2">
-                            <label className="block text-sm font-medium text-slate-700">Password</label>
-                            <Link to="/forgot-password" className="text-sm text-primary-600 hover:text-primary-700 font-medium">Forgot password?</Link>
-                        </div>
-                        <div className="relative">
-                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-                            <input
-                                type="password"
-                                name="password"
-                                value={password}
-                                onChange={onChange}
-                                required
-                                className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all"
-                                placeholder="••••••••"
-                            />
-                        </div>
-                    </div>
-                    <button
-                        type="submit"
-                        className="btn-primary w-full flex items-center justify-center gap-2"
-                    >
-                        Sign In
-                        <ArrowRight className="w-5 h-5" />
-                    </button>
-                </form>
-
-                <div className="mt-8 text-center">
-                    <p className="text-slate-600">
-                        Don't have an account?{' '}
-                        <Link to="/register" className="text-primary-600 font-bold hover:text-primary-700">
-                            Create account
-                        </Link>
-                    </p>
-                </div>
-            </div>
-        </div>
+        <AuthLayout error={error} state={state} onSubmit={onSubmit}>
+            <AuthField icon={Mail} label="Email address" type="email" name="email" autoComplete="email"
+                value={email} onChange={onChange} placeholder="you@example.com" />
+            <AuthField icon={Lock} label="Password" type="password" name="password" autoComplete="current-password"
+                value={password} onChange={onChange} placeholder="Enter your password">
+                <Link to="/forgot-password" className="text-primary-700 hover:underline">Forgot password?</Link>
+            </AuthField>
+        </AuthLayout>
     );
 };
 

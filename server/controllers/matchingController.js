@@ -10,10 +10,10 @@ exports.findMentors = async (req, res) => {
         await syncAllMentorProfiles();
 
         // Fetch all mentor profiles and populate the user details
-        const mentors = await MentorProfile.find({})
+        const mentors = await MentorProfile.find({}).select('-availableBalance -totalEarnings -verificationDocuments')
             .populate({
                 path: 'user',
-                select: 'name email avatar gender role'
+                select: 'name avatar gender role'
             })
             .sort({ rating: -1, points: -1 });
 
@@ -30,17 +30,17 @@ exports.findMentors = async (req, res) => {
 
         // Filter by skill if provided
         if (skill && skill.trim()) {
-            const regex = new RegExp(skill.trim(), 'i');
+            const query = skill.trim().toLowerCase();
             filteredMentors = filteredMentors.filter(m =>
-                Array.isArray(m.skills) && m.skills.some(s => s && regex.test(s))
+                Array.isArray(m.skills) && m.skills.some(s => s && s.toLowerCase().includes(query))
             );
         }
 
         // Filter by day if provided
         if (day && day.trim()) {
-            const regex = new RegExp(day.trim(), 'i');
+            const query = day.trim().toLowerCase();
             filteredMentors = filteredMentors.filter(m =>
-                Array.isArray(m.availability) && m.availability.some(a => a && a.day && regex.test(a.day))
+                Array.isArray(m.availability) && m.availability.some(a => a && a.day && a.day.toLowerCase().includes(query))
             );
         }
 
@@ -57,13 +57,13 @@ exports.getMentorById = async (req, res) => {
         let mentor = null;
 
         if (req.params.id.match(/^[0-9a-fA-F]{24}$/)) {
-            mentor = await MentorProfile.findById(req.params.id)
-                .populate('user', ['name', 'email', 'avatar', 'gender', 'role']);
+            mentor = await MentorProfile.findById(req.params.id).select('-availableBalance -totalEarnings -verificationDocuments')
+                .populate('user', ['name', 'avatar', 'gender', 'role']);
 
             // Fallback: check if the id provided was actually the User ID
             if (!mentor) {
-                mentor = await MentorProfile.findOne({ user: req.params.id })
-                    .populate('user', ['name', 'email', 'avatar', 'gender', 'role']);
+                mentor = await MentorProfile.findOne({ user: req.params.id }).select('-availableBalance -totalEarnings -verificationDocuments')
+                    .populate('user', ['name', 'avatar', 'gender', 'role']);
             }
         }
 

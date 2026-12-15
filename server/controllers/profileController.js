@@ -8,31 +8,32 @@ const Withdrawal = require('../models/Withdrawal');
 exports.requestWithdrawal = async (req, res) => {
     try {
         const { amount, method, details } = req.body;
-        const profile = await MentorProfile.findOne({ user: req.user.id });
-
-        if (!profile) {
-            return res.status(404).json({ message: 'Profile not found' });
+        const fields = { paypal: ['paypalEmail'], bank: ['accountName', 'accountNumber', 'ifsc'], b2c: ['businessId'] };
+        if (req.user.role !== 'mentor' || !Number.isFinite(amount) || amount <= 0 ||
+            Number(amount.toFixed(2)) !== amount || !Object.hasOwn(fields, method) ||
+            !fields[method].every(key => typeof details?.[key] === 'string' && details[key].trim())) {
+            return res.status(400).json({ message: 'Enter a positive amount and complete the payment details.' });
         }
+        const profile = await MentorProfile.findOneAndUpdate(
+            { user: req.user.id, availableBalance: { $gte: amount } },
+            [{ $set: { availableBalance: { $round: [{ $subtract: ['$availableBalance', amount] }, 2] } } }],
+            { new: true }
+        );
+        if (!profile) return res.status(400).json({ message: 'Insufficient available balance' });
 
-        if (profile.availableBalance < amount) {
-            return res.status(400).json({ message: 'Insufficient available balance' });
+        let withdrawal;
+        try {
+            withdrawal = await Withdrawal.create({
+                mentor: req.user.id, amount, method,
+                details: Object.fromEntries(fields[method].map(key => [key, details[key].trim()]))
+            });
+        } catch (err) {
+            await MentorProfile.updateOne({ _id: profile.id }, { $inc: { availableBalance: amount } });
+            throw err;
         }
-
-        // Create withdrawal record
-        const withdrawal = new Withdrawal({
-            mentor: req.user.id,
-            amount,
-            method,
-            details
-        });
-
-        await withdrawal.save();
-
-        // Deduct from balance
-        profile.availableBalance -= amount;
-        await profile.save();
-
-        res.json({ success: true, message: 'Withdrawal request submitted successfully', profile });
+        const { _id, status, requestedAt } = withdrawal;
+        res.json({ success: true, message: 'Withdrawal request submitted successfully', profile,
+            withdrawal: { _id, status, requestedAt, method, amount } });
     } catch (err) {
         console.error(err.message);
         res.status(500).send('Server Error');
@@ -51,7 +52,9 @@ exports.getMe = async (req, res) => {
             profile = await MentorProfile.findOne({ user: req.user.id });
         }
 
-        res.json({ user, profile });
+        const withdrawals = profile ? await Withdrawal.find({ mentor: user.id })
+            .select('requestedAt amount method status').sort({ requestedAt: -1 }).limit(5) : [];
+        res.json({ user, profile, withdrawals });
     } catch (err) {
         console.error(err.message);
         res.status(500).send('Server Error');
@@ -62,6 +65,10 @@ exports.getMe = async (req, res) => {
 exports.updateProfile = async (req, res) => {
     const { skills, bio, university, degree, availability } = req.body;
 
+    if (req.user.role !== 'mentor') return res.status(403).json({ message: 'Mentor account required.' });
+    if (!Array.isArray(skills) && typeof skills !== 'string') {
+        return res.status(400).json({ message: 'Please supply skills.' });
+    }
     const profileFields = {
         user: req.user.id,
         skills: Array.isArray(skills) ? skills : skills.split(',').map(skill => skill.trim()),
@@ -98,7 +105,7 @@ exports.updateProfile = async (req, res) => {
 // Get All Mentors
 exports.getAllMentors = async (req, res) => {
     try {
-        const profiles = await MentorProfile.find().populate('user', ['name', 'avatar']);
+        const profiles = await MentorProfile.find().select('-totalEarnings -availableBalance -verificationDocuments').populate('user', ['name', 'avatar']);
         res.json(profiles);
     } catch (err) {
         console.error(err.message);

@@ -22,6 +22,7 @@ const io = new Server(server, {
 });
 
 // Middleware
+app.set('io', io);
 app.use(cors());
 app.use(express.json());
 
@@ -73,37 +74,55 @@ const connectDB = async () => {
   }
 };
 
-// Socket.io Logic
-io.on('connection', (socket) => {
-  console.log('User connected:', socket.id);
+const canAccessRoom = require('./services/chatAccess');
+const jwt = require('jsonwebtoken');
+const User = require('./models/User');
 
-  socket.on('join_room', (roomId) => {
-    socket.join(roomId);
-    console.log(`User ${socket.id} joined room ${roomId}`);
-  });
+io.use(async (socket, next) => {
+  try {
+    const token = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET);
+    const user = await User.findById(token.user.id).select('name sessionVersion');
+    if (!user || (token.user.version || 0) !== user.sessionVersion) return next(new Error('Please sign in again.'));
+    socket.data.user = user;
+    socket.data.exp = token.exp;
+    next();
+  } catch {
+    next(new Error('Please sign in again.'));
+  }
+});
 
-  socket.on('send_message', async (data) => {
-    console.log('📨 Message received on server:', data);
+io.on('connection', socket => {
+  const user = socket.data.user;
+  socket.join('account:' + user.id);
+  socket.on('join_room', async (room, respond) => {
+    if (typeof respond !== 'function') return;
     try {
-      const newMessage = new Message({
-        room: data.room,
-        sender: data.senderId,
-        senderName: data.author,
-        message: data.message,
-        time: data.time
-      });
-      await newMessage.save();
-      console.log('✅ Message saved to DB:', data.message.substring(0, 20) + '...');
-
-      socket.to(data.room).emit('receive_message', data);
-      console.log(`📤 Message emitted to room: ${data.room}`);
-    } catch (err) {
-      console.error('❌ Socket Message Error:', err);
+      if (!await canAccessRoom(room, user.id)) return respond(false);
+      if (socket.data.room) socket.leave('chat:' + socket.data.room);
+      socket.data.room = room;
+      await socket.join('chat:' + room);
+      respond(true);
+    } catch {
+      respond(false);
     }
   });
 
-  socket.on('disconnect', () => {
-    console.log('User disconnected:', socket.id);
+  socket.on('send_message', async (data, respond) => {
+    if (typeof respond !== 'function') return;
+    try {
+      if (!data?.room || data.room !== socket.data.room || Date.now() >= socket.data.exp * 1000 ||
+          typeof data.message !== 'string' || !data.message.trim() || data.message.length > 4000) {
+        return respond(false);
+      }
+      const message = await Message.create({
+        room: data.room, sender: user.id, senderName: user.name, message: data.message.trim(),
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      io.to('chat:' + data.room).emit('receive_message', message);
+      respond(true);
+    } catch {
+      respond(false);
+    }
   });
 });
 
@@ -126,7 +145,6 @@ app.use('/api/sessions', sessionRoutes);
 app.use('/api/gamification', gamificationRoutes);
 app.use('/api/meetings', meetingsRoutes);
 app.use('/api/chat', require('./routes/chat'));
-app.use('/api/debug', require('./routes/debug'));
 
 const PORT = process.env.PORT || 5000;
 
@@ -149,4 +167,5 @@ async function startServer() {
   });
 }
 
-startServer();
+if (require.main === module) startServer();
+module.exports = { server, io };

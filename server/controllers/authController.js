@@ -12,6 +12,9 @@ exports.register = async (req, res) => {
             return res.status(400).json({ message: 'Please provide email and password' });
         }
 
+        if (role && !['learner', 'mentor'].includes(role)) {
+            return res.status(400).json({ message: 'Choose learner or mentor.' });
+        }
         const cleanEmail = email.toLowerCase().trim();
         const cleanGender = (gender && ['male', 'female'].includes(gender.toLowerCase().trim()))
             ? gender.toLowerCase().trim()
@@ -45,13 +48,14 @@ exports.register = async (req, res) => {
         const payload = {
             user: {
                 id: user.id,
-                role: user.role
+                role: user.role,
+                version: user.sessionVersion || 0
             }
         };
 
         jwt.sign(
             payload,
-            process.env.JWT_SECRET || 'secret',
+            process.env.JWT_SECRET,
             { expiresIn: '1d' },
             (err, token) => {
                 if (err) {
@@ -117,13 +121,14 @@ exports.login = async (req, res) => {
         const payload = {
             user: {
                 id: user.id,
-                role: user.role
+                role: user.role,
+                version: user.sessionVersion || 0
             }
         };
 
         jwt.sign(
             payload,
-            process.env.JWT_SECRET || 'secret',
+            process.env.JWT_SECRET,
             { expiresIn: '1d' },
             (err, token) => {
                 if (err) throw err;

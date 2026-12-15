@@ -1,0 +1,337 @@
+// Run after building client with the default localhost API URL.
+// Requires playwright-core, Chrome and mongodb-memory-server.
+const assert = require('node:assert/strict');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+const mongoose = require('mongoose');
+const { chromium } = require('playwright-core');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const express = require('express');
+const { once } = require('node:events');
+
+async function test() {
+    process.env.CLIENT_URL = 'http://127.0.0.1:39821';
+    process.env.JWT_SECRET = require('node:crypto').randomUUID();
+    process.env.GOOGLE_CLIENT_ID = '';
+    process.env.GOOGLE_REFRESH_TOKEN = '';
+    const { server, io } = require('./server');
+    const db = await MongoMemoryServer.create();
+    const app = express();
+    const dist = path.resolve(__dirname, '../client/dist');
+    let browser, site;
+    const errors = [];
+    async function capture(page, name) {
+        if (process.env.FYP_PREVIEW) {
+            await page.screenshot({ path: path.join(process.env.FYP_PREVIEW, name + '.png') });
+        }
+    }
+    try {
+        await mongoose.connect(db.getUri());
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const api = 'http://127.0.0.1:' + server.address().port;
+        app.get('/assets/:file.js', (req, res) => {
+            const bundle = readFileSync(path.join(dist, 'assets', path.basename(req.params.file) + '.js'), 'utf8');
+            res.type('js').send(bundle.replaceAll('http://localhost:5000', api));
+        });
+        app.use(express.static(dist));
+        app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+        site = app.listen(39821, '127.0.0.1');
+        await once(site, 'listening');
+        browser = await chromium.launch({ channel: 'chrome', headless: true });
+        const base = process.env.CLIENT_URL;
+        const click = (p, text) => p.getByText(text, { exact: true }).first().click();
+        const see = (p, text) => p.getByText(text, { exact: true }).first().waitFor();
+        const fill = (p, field, value) => p.locator('[name=' + field + ']').fill(value);
+        async function account(role, width) {
+            const p = await browser.newPage({ viewport: { width, height: 900 } });
+            p.setDefaultTimeout(8000);
+            await p.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:') ? route.continue() : route.abort());
+            p.on('pageerror', e => errors.push(e.message));
+            p.on('dialog', d => d.accept());
+            await p.goto(base + '/register');
+            await fill(p, 'name', role + ' Test');
+            await fill(p, 'email', role + '@example.test');
+            await fill(p, 'password', 'LocalOnly123!');
+            await p.selectOption('select[name=gender]', 'male');
+            await p.locator('label:has(input[value=' + role + '])').click();
+            await p.click('[type=submit]');
+            await see(p, 'My meetings');
+            return p;
+        }
+        const home = await browser.newPage({ viewport: {width: 1280, height: 900} });
+        home.setDefaultTimeout(8000);
+        home.on('pageerror', e => errors.push(e.message));
+        await home.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:') ? route.continue() : route.abort());
+        await home.goto(base + '/');
+        const photo = home.locator('img[src="/peer-tutoring.jpg"]');
+        await photo.waitFor();
+        await photo.evaluate(img => img.decode());
+        assert.equal(await photo.evaluate(img => img.naturalWidth), 1402);
+        await home.waitForTimeout(850);
+        await capture(home, 'landing');
+        await home.emulateMedia({reducedMotion:'reduce'});
+        await home.setViewportSize({width:390,height:900});
+        await capture(home, 'landing-mobile');
+        await home.locator('main').getByText('Become a Mentor').click();
+        await home.waitForURL(base + '/register?role=mentor');
+        assert(await home.locator('input[value=mentor]').isChecked());
+        await home.close();
+        console.log('PASS landing JPG and mentor registration link');
+        const m = await account('mentor', 1280);
+        const l = await account('learner', 390);
+        console.log('PASS both registrations and dashboards');
+        const nav = (page, name) => page.getByRole('navigation', {name:'Dashboard'}).getByRole('link', {name, exact:true}).click();
+        await nav(m, 'My Profile');
+        await see(m, 'Account details');
+        assert.doesNotMatch(await m.locator('main').innerText(), /Member since|Security|Account recovery/);
+        await capture(m, 'mentor-profile');
+        await click(m, 'Edit Profile');
+        await m.getByLabel('University').fill('Unsaved');
+        await click(m, 'Cancel');
+        await click(m, 'Edit Profile');
+        assert.notEqual(await m.getByLabel('University').inputValue(), 'Unsaved');
+        await m.getByLabel('University').fill('Demo University');
+        await m.getByPlaceholder('Add a skill & press Enter').fill('C++');
+        await m.getByPlaceholder('Add a skill & press Enter').press('Enter');
+        await click(m, 'Save Profile');
+        await see(m, 'Profile saved successfully!');
+        await m.reload();
+        await see(m, 'Demo University');
+        await see(m, 'C++');
+        await m.getByRole('link', { name: /Available XP/ }).click();
+        await m.waitForURL(base + '/dashboard/rewards');
+        console.log('PASS mentor profile edit, cancel, save, reload and rewards link');
+        await l.goto(base + '/');
+        await l.getByRole('searchbox').fill('C++');
+        await l.getByRole('searchbox').press('Enter');
+        await l.waitForURL(base + '/find-mentor?skill=C%2B%2B');
+        assert.equal(await l.inputValue('main input'), 'C++');
+        await see(l, 'C++');
+        await capture(l, 'mentor');
+        await l.locator('main a[href^="/chat?peer"]').click();
+        await l.fill('main input', 'Hello mentor');
+        await l.press('main input', 'Enter');
+        await see(l, 'Hello mentor');
+        await m.goto(base + '/chat');
+        await click(m, 'learner Test');
+        await see(m, 'Hello mentor');
+        await m.fill('main input', 'Welcome learner');
+        await m.press('main input', 'Enter');
+        await see(l, 'Welcome learner');
+        console.log('PASS skills, search, inbox, message history and live reply');
+        await l.goto(base + '/find-mentor');
+        await click(l, 'Book');
+        await fill(l, 'subject', 'Calculus');
+        await fill(l, 'date', new Date(Date.now() + 172800000).toISOString().slice(0,10));
+        await fill(l, 'time', '16:40');
+        await fill(l, 'endTime', '17:30');
+        assert.equal(await l.inputValue('[name=duration]'), '50');
+        await see(l, '50 min total');
+        await l.click('main [type=submit]');
+        await l.getByText(/Meeting Booked Successfully/).waitFor();
+        const learnerToken = await l.evaluate(() => localStorage.getItem('token'));
+        const booked = await require('./models/Meeting').findOne();
+        assert.equal(booked.duration, 50);
+        const conflict = await fetch(api + '/api/meetings/create', {
+            method: 'POST', headers: { 'Content-Type':'application/json', 'x-auth-token':learnerToken },
+            body: JSON.stringify({ mentorId: booked.mentor, subject: 'Overlap', duration: 60, scheduledAt: booked.scheduledAt })
+        });
+        assert.equal(conflict.status, 409);
+        await m.goto(base + '/dashboard');
+        await see(m, 'Next session');
+        await capture(m, 'overview');
+        await nav(m, 'Sessions');
+        await see(m, 'Upcoming Sessions');
+        await capture(m, 'sessions');
+        await m.locator('aside button[aria-label$="booked"]').first().click();
+        await see(m, 'Show all');
+        await see(m, 'Calculus');
+        await m.locator('aside button[aria-pressed=false]:not([aria-label$="booked"])').first().click();
+        await see(m, 'No upcoming sessions');
+        await click(m, 'Show all');
+        await m.getByRole('button', { name: 'Next month' }).click();
+        await m.getByRole('button', { name: 'Previous month' }).click();
+        await l.goto(base + '/dashboard/sessions');
+        await see(l, 'Calculus');
+        await capture(l, 'sessions-mobile');
+        await see(l, '50 min');
+        const live = await browser.newPage({ storageState: await l.context().storageState() });
+        await live.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:') ? route.continue() : route.abort());
+        live.setDefaultTimeout(8000);
+        const start = booked.scheduledAt.getTime();
+        await live.clock.setFixedTime(new Date(start + 20 * 60000));
+        await live.goto(base + '/dashboard/sessions');
+        await see(live, '30 min remaining');
+        await see(live, '50 min');
+        await live.clock.setFixedTime(new Date(start + 21 * 60000));
+        await see(live, '29 min remaining');
+        await live.clock.setFixedTime(new Date(start + 50 * 60000));
+        await see(live, 'No upcoming sessions');
+        await live.goto(base + '/meetings');
+        await live.locator('article').getByText('Ended', {exact:true}).first().waitFor();
+        await live.close();
+        console.log('PASS 16:40 to 17:30, 50 min total, 30 then 29 remaining and automatic end');
+        await click(m, 'Details');
+        await m.locator('dialog[open]').getByText('Calculus').waitFor();
+        await click(m, 'Close');
+        await l.goto(base + '/meetings');
+        await click(l, 'Reschedule');
+        await fill(l, 'time', '14:30');
+        await fill(l, 'duration', '90');
+        assert.equal(await l.inputValue('[name=endTime]'), '16:00');
+        await click(l, 'Save changes');
+        await l.getByText(/Calculus rescheduled/).waitFor();
+        await m.reload();
+        await see(m, '90 min');
+        await m.getByText(/2:30 PM/).first().waitFor();
+        assert.equal((await require('./models/Meeting').findById(booked.id)).duration, 90);
+        await l.reload();
+        await see(l, '90 min');
+        await capture(l, 'meetings-mobile');
+        await l.getByRole('searchbox').fill('missing');
+        await l.getByText(/No meetings in this view/).waitFor();
+        await click(l, 'Reset');
+        console.log('PASS calendar selection, reschedule persistence across both accounts and meeting search');
+        await click(l, 'Cancel meeting');
+        await l.locator('article').getByText('Cancelled', {exact: true}).waitFor();
+        await m.reload();
+        await see(m, 'No upcoming sessions');
+        console.log('PASS booking, details, cancellation and dashboard update');
+        const Meeting = require('./models/Meeting');
+        const Profile = require('./models/MentorProfile');
+        const { learner, mentor } = await Meeting.findOne();
+        await Meeting.create({ learner, mentor, subject: 'History', scheduledAt: new Date(Date.now()-3600000), duration: 30, status: 'scheduled' });
+        await l.reload();
+        await l.selectOption('select[name=rating]', '5');
+        await click(l, 'Mark completed');
+        await l.locator('article p:visible').filter({hasText:'Rating: 5 / 5'}).waitFor();
+        assert.equal((await Profile.findOne()).rating, 5);
+        const done = await Meeting.findOne({status:'completed'});
+        const replay = await fetch(api + '/api/meetings/' + done.id + '/complete', {
+            method:'POST', headers:{'x-auth-token':learnerToken,'Content-Type':'application/json'}, body:'{}'
+        });
+        assert.equal(replay.status, 409);
+        assert.equal((await Profile.findOne()).points, 120);
+        console.log('PASS 30-minute XP, 5-star bonus and duplicate prevention');
+        await Profile.updateOne({user: mentor}, {points: 2500, lifetimePoints: 2500});
+        const token = await m.evaluate(() => localStorage.getItem('token'));
+        async function post(url, data, status = 200) {
+            const res = await fetch(api + '/api/' + url, {method:'POST', headers:{'x-auth-token':token,'Content-Type':'application/json'},body:JSON.stringify(data)});
+            assert.equal(res.status, status, url);
+            return res.json();
+        }
+        await post('gamification/redeem', {rewardType:'theme'});
+        await post('gamification/redeem', {rewardType:'theme'}, 400);
+        await post('gamification/redeem', {rewardType:'cash'});
+        const payment = {amount: 40, method: 'paypal', details: {paypalEmail:'example@example.test'}};
+        await post('profile/withdraw', payment);
+        await post('profile/withdraw', {...payment,amount:70},400);
+        await m.goto(base + '/dashboard');
+        await m.getByRole('navigation', {name:'Dashboard'}).getByRole('link').first().waitFor();
+        assert.equal(await m.getByRole('navigation', {name:'Dashboard'}).getByRole('link').count(), 5);
+        await m.locator('nav a[href="/find-mentor"]').first().waitFor();
+        await nav(m, 'Sessions');
+        await click(m, 'History');
+        await see(m, 'Session history');
+        await m.getByRole('heading', {name:'History', exact:true}).waitFor();
+        await capture(m, 'history');
+        await m.getByLabel('Session date').fill('2000-01-01');
+        await see(m, 'No matching sessions');
+        await click(m, 'Reset');
+        await m.getByRole('button', {name:/^Cancelled/}).click();
+        await see(m, 'Calculus');
+        assert.equal(await m.locator('article').count(),1);
+        await click(m,'Reset');
+        await m.getByRole('searchbox').fill('History');
+        assert.equal(await m.locator('article').count(),1);
+        await click(m,'Details');
+        await m.locator('dialog[open]').getByText('Rating: 5 / 5').waitFor();
+        await click(m,'Close');
+        console.log('PASS history filters, search and persisted rating');
+        await nav(m, 'Earnings');
+        await click(m, 'Rewards');
+        await see(m, 'Rewards & Redemption');
+        await click(m, 'Balance');
+        await see(m, '$60.00');
+        await see(m, 'pending');
+        console.log('PASS completion, rating, reward redemption, withdrawal history and balance');
+        for (const route of ['/', '/login', '/leaderboard', '/guidelines', '/help','/dashboard','/dashboard/profile','/dashboard/sessions','/dashboard/activity','/find-mentor','/meetings']) {
+            await l.goto(base + route);
+            await l.waitForSelector('main > *');
+            await l.waitForTimeout(350);
+            if (route === '/') {
+                await l.locator('main ol').last().getByText('mentor Test').waitFor();
+                await l.locator('main ol').last().scrollIntoViewIfNeeded();
+                await capture(l, 'landing-board');
+            }
+            if (await l.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) errors.push('Mobile overflow ' + route);
+        }
+        await m.evaluate(() => localStorage.clear());
+        await m.goto(base + '/meetings');
+        await fill(m, 'email', 'mentor@example.test');
+        await fill(m, 'password', 'LocalOnly123!');
+        await m.click('main [type=submit]');
+        await m.waitForURL(base + '/dashboard');
+        console.log('PASS mentor login goes directly to dashboard');
+        await l.evaluate(() => localStorage.clear());
+        await l.goto(base + '/meetings');
+        await fill(l, 'email', 'learner@example.test');
+        await fill(l, 'password', 'LocalOnly123!');
+        await l.click('main [type=submit]');
+        await see(l, 'My meetings');
+        await l.waitForURL(base + '/meetings');
+        console.log('PASS login and return to protected route');
+        await l.getByRole('button', {name:'Navigation menu'}).click();
+        assert.equal(await l.getByRole('link', {name:'Earnings'}).count(), 0);
+        await nav(l, 'My Profile');
+        await see(l, 'My learning');
+        assert.doesNotMatch(await l.locator('main').innerText(), /Member since|Security|Account recovery/);
+        await capture(l, 'learner-profile');
+        await l.getByRole('link', { name: /Completed sessions/ }).click();
+        await l.waitForURL(base + '/dashboard/activity');
+        await l.goBack();
+        const recovery = await fetch(api + '/api/auth/recovery-code', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-auth-token': learnerToken },
+            body: JSON.stringify({ password: 'LocalOnly123!' })
+        });
+        assert.equal(recovery.status, 200);
+        const { code } = await recovery.json();
+        assert.equal(code.length, 40);
+        await l.evaluate(() => localStorage.clear());
+        await l.goto(base + '/forgot-password');
+        await fill(l, 'email', 'learner@example.test');
+        await fill(l, 'code', code);
+        await fill(l, 'password', 'ChangedLocal123!');
+        await l.click('main form button');
+        await see(l, 'Password changed. Sign in with your new password.');
+        const old = await fetch(api + '/api/profile/me', {headers:{'x-auth-token': learnerToken}});
+        assert.equal(old.status, 401);
+        await post('auth/reset-password', {email:'learner@example.test', code, password:'OtherLocal123!'}, 400);
+        await click(l, 'Return to login');
+        await fill(l, 'email', 'learner@example.test');
+        await fill(l, 'password', 'ChangedLocal123!');
+        await l.click('main [type=submit]');
+        await l.waitForURL(base + '/dashboard');
+        await l.goto(base + '/dashboard/earnings');
+        await l.waitForURL(base + '/dashboard');
+        await see(l, 'My meetings');
+        console.log('PASS sidebar navigation and mentor-only access');
+        console.log('PASS mobile navigation, one-time recovery, old session invalidation and login');
+        assert.deepEqual(errors, []);
+        console.log('PASS mobile layout and page errors');
+    } catch (e) {
+        console.error(errors);
+        for (const c of browser?.contexts() || []) for (const p of c.pages()) console.error(p.url(), (await p.locator('body').innerText()).slice(0,450));
+        throw e;
+    } finally {
+        await browser?.close();
+        site?.close();
+        io.close();
+        await mongoose.disconnect();
+        await db.stop();
+    }
+}
+
+test().catch(e => { console.error(e); process.exitCode = 1; });

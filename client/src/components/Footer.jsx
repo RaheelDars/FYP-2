@@ -1,59 +1,69 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
-import { GraduationCap, Twitter, Github, Linkedin, Mail } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
+import BrandLink from './BrandLink';
 
-const Footer = () => {
+const groups = [
+    ['Explore', [
+        ['Find Mentors', '/find-mentor'],
+        ['How it works', '/how-it-works'],
+        ['Become a Mentor', '/register?role=mentor'],
+        ['Leaderboard', '/leaderboard']
+    ]],
+    ['Workspace', [
+        ['Dashboard', '/dashboard'],
+        ['My meetings', '/meetings'],
+        ['Open chat', '/chat']
+    ]],
+    ['Resources', [
+        ['Help Center', '/help'],
+        ['Community', '/chat?room=General'],
+        ['Guidelines', '/guidelines']
+    ]]
+];
+
+export default function Footer() {
     return (
-        <footer className="bg-slate-900 text-slate-300 py-12 border-t border-slate-800">
-            <div className="container mx-auto px-4">
-                <div className="grid md:grid-cols-4 gap-8 mb-8">
-                    <div className="col-span-1 md:col-span-1">
-                        <Link to="/" className="flex items-center gap-2 text-2xl font-bold text-white font-heading mb-4">
-                            <GraduationCap className="w-8 h-8 text-primary-500" />
-                            <span>PeerLearn</span>
-                        </Link>
-                        <p className="text-slate-400 text-sm leading-relaxed">
-                            Empowering students to learn from each other. Join the community and start your journey today.
+        <footer className="bg-slate-900 text-slate-300 text-sm">
+            <div className="home-wrap">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[2fr_1fr_1fr_1fr] gap-x-5 gap-y-7 py-9 sm:py-12">
+                    <div className="col-span-full lg:col-span-1">
+                        <BrandLink dark />
+                        <p className="max-w-72 mt-3 leading-6">
+                            Learn from a fellow student or share what you know in a one-on-one session.
                         </p>
+                        <svg aria-hidden="true" viewBox="0 0 230 60" className="hidden lg:block w-52 mt-4" fill="none">
+                            <path d="M3 30C36 68 112 50 90 22S41 73 171 25" stroke="#a5b4fc" strokeWidth="1.6" strokeDasharray="5 6" strokeLinecap="round" />
+                            <path fill="#c7d2fe" d="m174 20 49-16-24 39-6-14Z" />
+                            <path fill="#818cf8" d="m188 26 35-22-30 25-7 9Z" />
+                            <path fill="#fbbf24" d="M144 5q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8M36 13q1 5 6 6-5 1-6 6-1-5-6-6 5-1 6-6" />
+                        </svg>
                     </div>
-
-                    <div>
-                        <h4 className="text-white font-bold mb-4">Platform</h4>
-                        <ul className="space-y-2 text-sm">
-                            <li><Link to="/find-mentor" className="hover:text-primary-400 transition-colors">Find Mentors</Link></li>
-                            <li><Link to="/register" className="hover:text-primary-400 transition-colors">Become a Mentor</Link></li>
-                            <li><Link to="/leaderboard" className="hover:text-primary-400 transition-colors">Leaderboard</Link></li>
-                            <li><Link to="/pricing" className="hover:text-primary-400 transition-colors">Pricing</Link></li>
-                        </ul>
-                    </div>
-
-                    <div>
-                        <h4 className="text-white font-bold mb-4">Resources</h4>
-                        <ul className="space-y-2 text-sm">
-                            <li><Link to="/blog" className="hover:text-primary-400 transition-colors">Blog</Link></li>
-                            <li><Link to="/community" className="hover:text-primary-400 transition-colors">Community</Link></li>
-                            <li><Link to="/help" className="hover:text-primary-400 transition-colors">Help Center</Link></li>
-                            <li><Link to="/guidelines" className="hover:text-primary-400 transition-colors">Guidelines</Link></li>
-                        </ul>
-                    </div>
-
-                    <div>
-                        <h4 className="text-white font-bold mb-4">Connect</h4>
-                        <div className="flex gap-4">
-                            <a href="#" className="hover:text-white transition-colors"><Twitter className="w-5 h-5" /></a>
-                            <a href="#" className="hover:text-white transition-colors"><Github className="w-5 h-5" /></a>
-                            <a href="#" className="hover:text-white transition-colors"><Linkedin className="w-5 h-5" /></a>
-                            <a href="#" className="hover:text-white transition-colors"><Mail className="w-5 h-5" /></a>
+                    {groups.map(([title, links]) => (
+                        <div key={title} className="last:col-span-full sm:last:col-span-1">
+                            <h2 className="text-base text-white mb-2">{title}</h2>
+                            <ul className={title === 'Resources' ? 'flex flex-wrap gap-x-5 sm:block' : ''}>
+                                {links.map(([label, to]) => (
+                                    <li key={to}>
+                                        <Link to={to} className="inline-flex items-center min-h-10 hover:text-white hover:underline underline-offset-4 decoration-indigo-400 focus-visible:outline-indigo-300">
+                                            {label}
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
-                    </div>
+                    ))}
                 </div>
-
-                <div className="border-t border-slate-800 pt-8 text-center text-sm text-slate-500">
-                    <p>&copy; {new Date().getFullYear()} PeerLearn. All rights reserved.</p>
+                <div className="border-t border-slate-700 flex flex-wrap items-center justify-between gap-3 py-5">
+                    <p className="text-xs sm:text-sm">&copy; {new Date().getFullYear()} P2P Learn. All rights reserved.</p>
+                    <button type="button" className="group inline-flex items-center gap-2 font-medium text-white focus-visible:outline-indigo-300"
+                        onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>
+                        Back to top
+                        <span className="grid place-items-center w-9 h-9 rounded-full border border-slate-600 group-hover:border-indigo-300 transition-colors">
+                            <ArrowUp size={16} className="motion-safe:group-hover:-translate-y-0.5 transition-transform" />
+                        </span>
+                    </button>
                 </div>
             </div>
         </footer>
     );
-};
-
-export default Footer;
+}

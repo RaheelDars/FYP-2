@@ -1,62 +1,53 @@
 const MentorProfile = require('../models/MentorProfile');
 
-// Award Points
+// Track lifetime rank separately from the balance that mentors can spend.
+exports.creditPoints = async (user, points) => {
+    const profile = await MentorProfile.findOneAndUpdate({ user }, [
+        { $set: {
+            lifetimePoints: { $add: [{ $ifNull: ['$lifetimePoints', '$points'] }, points] },
+            points: { $add: ['$points', points] }
+        } },
+        { $set: { level: { $switch: {
+            branches: [[1000, 'Gold'], [900, 'Silver'], [700, 'Bronze']].map(([min, level]) =>
+                ({ case: { $gte: ['$lifetimePoints', min] }, then: level })),
+            default: 'Rookie'
+        } } } }
+    ], { new: true });
+    if (!profile) throw new Error('Mentor profile not found');
+    for (const [min, name, icon] of [[100, 'Rookie Mentor', '\u{1F949}'], [500, 'Expert Mentor', '\u{1F948}'], [1000, 'Master Mentor', '\u{1F947}']]) {
+        if (profile.lifetimePoints >= min) {
+            await MentorProfile.updateOne({ user, 'badges.name': { $ne: name } },
+                { $push: { badges: { name, icon, earnedAt: new Date() } } });
+        }
+    }
+    return MentorProfile.findById(profile.id);
+};
+
 exports.awardPoints = async (req, res) => {
+    if (req.user.role !== 'admin') return res.sendStatus(403);
+    const { userId, points } = req.body;
+    if (!Number.isSafeInteger(points) || points <= 0) return res.sendStatus(400);
     try {
-        const { userId, points, reason } = req.body;
-
-        const profile = await MentorProfile.findOne({ user: userId });
-        if (!profile) {
-            return res.status(404).json({ message: 'Profile not found' });
-        }
-
-        profile.points += points;
-
-        // Dynamic Level Calculation based on User Request:
-        // Above 1000: Gold
-        // Above 900: Silver
-        // Above 700: Bronze
-        if (profile.points >= 1000) {
-            profile.level = 'Gold';
-        } else if (profile.points >= 900) {
-            profile.level = 'Silver';
-        } else if (profile.points >= 700) {
-            profile.level = 'Bronze';
-        } else {
-            profile.level = 'Rookie';
-        }
-
-        // Check for badges
-        if (profile.points >= 100 && !profile.badges.some(b => b.name === 'Rookie Mentor')) {
-            profile.badges.push({ name: 'Rookie Mentor', icon: '🥉', earnedAt: new Date() });
-        }
-        if (profile.points >= 500 && !profile.badges.some(b => b.name === 'Expert Mentor')) {
-            profile.badges.push({ name: 'Expert Mentor', icon: '🥈', earnedAt: new Date() });
-        }
-        if (profile.points >= 1000 && !profile.badges.some(b => b.name === 'Master Mentor')) {
-            profile.badges.push({ name: 'Master Mentor', icon: '🥇', earnedAt: new Date() });
-        }
-
-        await profile.save();
-        res.json(profile);
-    } catch (err) {
-        console.error(err.message);
-        res.status(500).send('Server Error');
+        res.json(await exports.creditPoints(userId, points));
+    } catch {
+        res.sendStatus(500);
     }
 };
 
-// Get Leaderboard
 exports.getLeaderboard = async (req, res) => {
     try {
-        const profiles = await MentorProfile.find()
-            .populate('user', ['name', 'avatar'])
-            .sort({ points: -1 })
-            .limit(10);
-
+        const profiles = await MentorProfile.aggregate([
+            { $project: { user: 1, points: { $ifNull: ['$lifetimePoints', '$points'] }, level: 1, badges: 1 } },
+            { $sort: { points: -1, _id: 1 } },
+            { $lookup: { from: 'users', localField: 'user', foreignField: '_id', as: 'user' } },
+            { $unwind: '$user' },
+            { $match: { 'user.role': 'mentor' } },
+            { $limit: 10 },
+            { $project: { points: 1, level: 1, badges: 1, 'user.name': 1, 'user._id': 1 } }
+        ]);
         res.json(profiles);
-    } catch (err) {
-        console.error(err.message);
-        res.status(500).send('Server Error');
+    } catch {
+        res.sendStatus(500);
     }
 };
 
@@ -64,42 +55,27 @@ exports.getLeaderboard = async (req, res) => {
 exports.redeemReward = async (req, res) => {
     try {
         const { rewardType } = req.body;
-        const profile = await MentorProfile.findOne({ user: req.user.id });
-
-        if (!profile) {
-            return res.status(404).json({ message: 'Mentor profile not found' });
+        const cost = rewardType === 'theme' ? 1500 : 1000;
+        if (!['cash', 'badge', 'theme'].includes(rewardType) || req.user.role !== 'mentor') {
+            return res.status(400).json({ message: 'Invalid reward or account type.' });
         }
-
-        if (profile.points < 1000) {
-            return res.status(400).json({ message: 'Insufficient points (Minimum 1000 XP required)' });
-        }
-
-        if (rewardType === 'badge') {
-            // Add Elite Mentor Badge
-            if (profile.badges.some(b => b.name === 'Elite Mentor')) {
-                return res.status(400).json({ message: 'You already have the Elite Mentor Badge!' });
-            }
-            profile.badges.push({ name: 'Elite Mentor', icon: '👑', earnedAt: new Date() });
-            profile.points -= 1000;
-        }
-        else if (rewardType === 'cash') {
-            // Redeem for $100
-            profile.totalEarnings += 100;
-            profile.points -= 1000;
-        }
-        else if (rewardType === 'theme') {
-            // Unlock theme (logic would go here, for now just deduct points)
-            profile.points -= 1500;
+        await MentorProfile.updateOne({ user: req.user.id, lifetimePoints: null },
+            [{ $set: { lifetimePoints: '$points' } }]);
+        const filter = { user: req.user.id, points: { $gte: cost } };
+        const update = { $inc: { points: -cost } };
+        if (rewardType === 'cash') {
+            update.$inc.totalEarnings = 100;
+            update.$inc.availableBalance = 100;
+        } else if (rewardType === 'theme') {
+            filter.premiumTheme = { $ne: true };
+            update.$set = { premiumTheme: true };
         } else {
-            return res.status(400).json({ message: 'Invalid reward type' });
+            filter['badges.name'] = { $ne: 'Elite Mentor' };
+            update.$push = { badges: { name: 'Elite Mentor', icon: '\u{1F451}', earnedAt: new Date() } };
         }
-
-        await profile.save();
-        res.json({
-            success: true,
-            message: `Successfully redeemed ${rewardType === 'cash' ? '$100 Cash' : 'Elite Reward'}!`,
-            profile
-        });
+        const profile = await MentorProfile.findOneAndUpdate(filter, update, { new: true });
+        if (!profile) return res.status(400).json({ message: 'Insufficient points or reward already unlocked.' });
+        res.json({ success: true, message: 'Reward redeemed successfully.', profile });
     } catch (err) {
         console.error('Redeem error:', err.message);
         res.status(500).send('Server Error');

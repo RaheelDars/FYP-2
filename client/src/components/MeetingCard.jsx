@@ -1,7 +1,9 @@
 import { Calendar, Clock, Video, User as UserIcon, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { countdown } from './SessionTime';
+import SessionDetails from './SessionDetails';
 
-const MeetingCard = ({ meeting, userRole }) => {
+const MeetingCard = ({ meeting, now, userRole }) => {
     const formatDate = (date) => {
         return new Date(date).toLocaleDateString('en-US', {
             weekday: 'short',
@@ -17,32 +19,12 @@ const MeetingCard = ({ meeting, userRole }) => {
         });
     };
 
-    const getTimeUntilMeeting = () => {
-        const now = new Date();
-        const meetingTime = new Date(meeting.scheduledAt);
-        const diff = meetingTime - now;
-
-        if (diff < 0) return 'Started';
-
-        const hours = Math.floor(diff / (1000 * 60 * 60));
-        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-
-        if (hours > 24) {
-            const days = Math.floor(hours / 24);
-            return `in ${days} day${days > 1 ? 's' : ''}`;
-        }
-        if (hours > 0) {
-            return `in ${hours}h ${minutes}m`;
-        }
-        return `in ${minutes}m`;
-    };
-
     const otherUser = userRole === 'mentor' ? meeting.learner : meeting.mentor;
-    const isUpcoming = new Date(meeting.scheduledAt) > new Date();
+    const isUpcoming = Date.parse(meeting.scheduledAt) > now;
 
     return (
-        <div className="card hover:shadow-lg transition-all border-l-4 border-l-primary-500">
-            <div className="flex justify-between items-start mb-4">
+        <div className="interactive-card">
+            <div className="flex flex-wrap justify-between items-start gap-3 mb-5">
                 <div className="flex-1">
                     <h3 className="font-bold text-slate-900 text-lg mb-1">{meeting.subject}</h3>
                     {meeting.description && (
@@ -55,30 +37,30 @@ const MeetingCard = ({ meeting, userRole }) => {
                     </div>
                 </div>
 
-                {isUpcoming && (
+                {isUpcoming && meeting.status === 'scheduled' && (
                     <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold">
-                        {getTimeUntilMeeting()}
+                        {countdown(meeting, now)}
                     </span>
                 )}
             </div>
 
-            <div className="flex flex-wrap gap-4 mb-4 text-sm">
+            <div className="flex flex-wrap gap-4 mb-5 text-sm border-y border-slate-100 py-4">
                 <div className="flex items-center gap-2 text-slate-600">
                     <Calendar className="w-4 h-4 text-primary-500" />
                     <span className="font-medium">{formatDate(meeting.scheduledAt)}</span>
                 </div>
                 <div className="flex items-center gap-2 text-slate-600">
-                    <Clock className="w-4 h-4 text-secondary-500" />
+                    <Clock className="w-4 h-4 text-primary-600" />
                     <span className="font-medium">{formatTime(meeting.scheduledAt)}</span>
                 </div>
                 <div className="flex items-center gap-2 text-slate-600">
-                    <Video className="w-4 h-4 text-accent-500" />
+                    <Video className="w-4 h-4 text-primary-600" />
                     <span className="font-medium">{meeting.duration} min</span>
                 </div>
             </div>
 
-            <div className="flex gap-2">
-                {isUpcoming && meeting.meetingLink && (
+            <div className="flex flex-wrap gap-2">
+                {['scheduled', 'in-progress'].includes(meeting.status) && meeting.meetingLink && (
                     <a
                         href={meeting.meetingLink}
                         target="_blank"
@@ -91,18 +73,13 @@ const MeetingCard = ({ meeting, userRole }) => {
                 )}
 
                 <Link
-                    to={`/chat?room=${meeting._id}&name=${otherUser?.name}`}
+                    to={`/chat?room=${meeting._id}&name=${encodeURIComponent(otherUser?.name || "Chat")}`}
                     className="flex-1 px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl font-bold hover:bg-indigo-100 transition text-sm flex items-center justify-center gap-2 border border-indigo-100"
                 >
                     Chat
                 </Link>
 
-                <Link
-                    to={`/meetings/${meeting._id}`}
-                    className="px-4 py-2 bg-slate-50 text-slate-600 rounded-xl font-bold hover:bg-slate-100 transition text-sm border border-slate-100"
-                >
-                    Details
-                </Link>
+                <SessionDetails session={meeting} now={now} />
             </div>
         </div>
     );
