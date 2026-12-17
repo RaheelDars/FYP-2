@@ -100,7 +100,8 @@ export function Sessions() {
 
 export function Activity() {
     const { activity, user, now } = useOutletContext();
-    const history = activity.filter(s => ['Completed', 'Cancelled', 'Ended'].includes(sessionStatus(s, now)));
+    const statuses = ['Completed', 'Upcoming', 'Cancelled'];
+    const history = activity.filter(s => statuses.includes(sessionStatus(s, now)));
     const browser = useSessionBrowser(history, now);
     const completed = history.filter(s => s.status === 'completed');
     const minutes = completed.reduce((sum, s) => sum + Number(s.duration || 0), 0);
@@ -121,13 +122,13 @@ export function Activity() {
                     <strong className="text-lg sm:text-3xl font-heading block mt-1">{value}</strong>
                 </div>)}
             </div>
-            <SessionFilters browser={browser} options={['All', 'Completed', 'Ended', 'Cancelled']} />
+            <SessionFilters browser={browser} options={['All', ...statuses]} />
             <div className="space-y-3">
                 {browser.visible.map(session => <SessionPanel key={session._id} session={session} userId={user._id}
                     status={sessionStatus(session, now)} history />)}
                 {!browser.visible.length && <div className="card text-center">
                     <History className="mx-auto text-primary-600 mb-3" />
-                    <h2 className="text-xl">{history.length ? 'No matching sessions' : 'No past sessions yet'}</h2>
+                    <h2 className="text-xl">{history.length ? 'No matching sessions' : 'No sessions yet'}</h2>
                     {history.length ? <button className="mt-3 text-primary-700" onClick={browser.reset}>Clear filters</button>
                         : <Link to="/dashboard/sessions" className="inline-block mt-3 text-primary-700">View upcoming sessions</Link>}
                 </div>}

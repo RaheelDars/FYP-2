@@ -7,7 +7,8 @@ const Withdrawal = require('../models/Withdrawal');
 // requestWithdrawal
 exports.requestWithdrawal = async (req, res) => {
     try {
-        const { amount, method, details } = req.body;
+        const { amount, currency, method, details } = req.body;
+        if (currency !== 'PKR') return res.status(400).json({ message: 'Refresh Earnings and enter your withdrawal in PKR.' });
         const fields = { paypal: ['paypalEmail'], bank: ['accountName', 'accountNumber', 'ifsc'], b2c: ['businessId'] };
         if (req.user.role !== 'mentor' || !Number.isFinite(amount) || amount <= 0 ||
             Number(amount.toFixed(2)) !== amount || !Object.hasOwn(fields, method) ||
@@ -24,7 +25,7 @@ exports.requestWithdrawal = async (req, res) => {
         let withdrawal;
         try {
             withdrawal = await Withdrawal.create({
-                mentor: req.user.id, amount, method,
+                mentor: req.user.id, amount, currency, method,
                 details: Object.fromEntries(fields[method].map(key => [key, details[key].trim()]))
             });
         } catch (err) {
@@ -33,7 +34,7 @@ exports.requestWithdrawal = async (req, res) => {
         }
         const { _id, status, requestedAt } = withdrawal;
         res.json({ success: true, message: 'Withdrawal request submitted successfully', profile,
-            withdrawal: { _id, status, requestedAt, method, amount } });
+            withdrawal: { _id, status, requestedAt, method, amount, currency } });
     } catch (err) {
         console.error(err.message);
         res.status(500).send('Server Error');
@@ -53,7 +54,7 @@ exports.getMe = async (req, res) => {
         }
 
         const withdrawals = profile ? await Withdrawal.find({ mentor: user.id })
-            .select('requestedAt amount method status').sort({ requestedAt: -1 }).limit(5) : [];
+            .select('requestedAt amount currency method status').sort({ requestedAt: -1 }).limit(5) : [];
         res.json({ user, profile, withdrawals });
     } catch (err) {
         console.error(err.message);

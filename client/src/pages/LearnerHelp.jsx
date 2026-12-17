@@ -41,7 +41,7 @@ const questions = [
     },
     {
         title: 'Where can I find past sessions and ratings?',
-        answer: 'Open Session history and filter by Completed, Ended or Cancelled. Search by topic or date to find a specific session. Ratings you submitted appear on the session card.',
+        answer: 'Open Session history and filter by Completed, Upcoming or Cancelled. Search by topic or date to find a specific session. Ratings you submitted appear on the session card.',
         action: 'View session history', to: '/dashboard/activity'
     }
 ];

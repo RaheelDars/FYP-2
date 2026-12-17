@@ -51,7 +51,7 @@ const questions = [
     },
     {
         title: 'How do I request and track a payout?',
-        answer: 'Open Earnings and check your balance. Select Withdraw Now, enter the amount, choose a payout method and fill in the required details. Select Submit Payout Request. You can check the status under Recent withdrawals.',
+        answer: 'Open Earnings and check your balance. Select Withdraw funds, enter the amount in PKR, choose a payout method and fill in the required details. Select Submit withdrawal request. You can check the status under Recent withdrawals.',
         action: 'View earnings', to: '/dashboard/earnings'
     }
 ];

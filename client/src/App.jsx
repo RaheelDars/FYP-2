@@ -1,3 +1,8 @@
+import { InboxProvider } from './components/Inbox';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import io from 'socket.io-client';
+import { API_URL } from './config';
 import { Routes, Route, Outlet } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -22,6 +27,57 @@ import Earnings from './pages/dashboard/Earnings';
 import Rewards from './pages/dashboard/Rewards';
 import { Sessions, Activity } from './pages/dashboard/Sessions';
 
+function MessageAlerts() {
+    const { pathname, search } = useLocation();
+    const token = localStorage.getItem('token');
+    const id = JSON.parse(localStorage.getItem('user'))?.id;
+    const [notice, setNotice] = useState(null);
+
+    useEffect(() => {
+        if (!token || !id) return;
+        const socket = io(API_URL, { auth: { token } });
+        const refresh = () => window.dispatchEvent(new Event('inbox-refresh'));
+        let timer;
+        socket.on('connect', refresh);
+        socket.on('inbox_read', refresh);
+        socket.on('conversation_deleted', ({ room }) => {
+            setNotice(old => old?.room === room ? null : old);
+            refresh();
+        });
+        socket.on('message_deleted', ({ room }) => {
+            setNotice(old => old?.room === room ? null : old);
+            refresh();
+        });
+        socket.on('inbox_changed', message => {
+            refresh();
+            setNotice(message);
+            clearTimeout(timer);
+            timer = setTimeout(() => setNotice(null), 6000);
+        });
+        return () => {
+            clearTimeout(timer);
+            socket.disconnect();
+        };
+    }, [token, id]);
+
+    useEffect(() => setNotice(null), [pathname, search, token]);
+    if (!notice || !token) return null;
+    const sent = notice.sender === id;
+    const content = <>
+        <strong className="block truncate text-primary-700">{sent ? 'Message sent' : notice.name}</strong>
+        <span className="block truncate text-sm text-slate-600">{notice.preview}</span>
+    </>;
+    return <div role="status" className="fixed z-[100] top-4 right-4 left-4 sm:left-auto sm:w-80 rounded-2xl border border-primary-100 bg-white shadow-xl">
+        {sent ? <div className="p-4 pr-12">{content}</div> :
+            <Link className="block p-4 pr-12" onClick={() => setNotice(null)}
+                to={'/chat?' + new URLSearchParams({ room: notice.room, name: notice.name })}>
+                {content}
+            </Link>}
+        <button aria-label="Dismiss notification" onClick={() => setNotice(null)}
+            className="absolute right-2 top-2 h-9 w-9 rounded-full text-xl text-slate-600 hover:bg-slate-100">×</button>
+    </div>;
+}
+
 function PublicLayout() {
     return <>
         <Navbar />
@@ -33,6 +89,8 @@ function PublicLayout() {
 export default function App() {
     return (
         <div className="min-h-screen flex flex-col bg-slate-50">
+            <MessageAlerts />
+            <InboxProvider>
             <Routes>
                 <Route element={<PublicLayout />}>
                     <Route path="/" element={<Home />} />
@@ -64,6 +122,7 @@ export default function App() {
                     <Route path="*" element={<Help />} />
                 </Route>
             </Routes>
+            </InboxProvider>
         </div>
     );
 }

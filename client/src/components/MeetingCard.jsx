@@ -2,6 +2,7 @@ import { Calendar, Clock, Video, User as UserIcon, ExternalLink } from 'lucide-r
 import { Link } from 'react-router-dom';
 import { countdown } from './SessionTime';
 import SessionDetails from './SessionDetails';
+import { UnreadBadge } from './Inbox';
 
 const MeetingCard = ({ meeting, now, userRole }) => {
     const formatDate = (date) => {
@@ -76,7 +77,7 @@ const MeetingCard = ({ meeting, now, userRole }) => {
                     to={`/chat?room=${meeting._id}&name=${encodeURIComponent(otherUser?.name || "Chat")}`}
                     className="flex-1 px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl font-bold hover:bg-indigo-100 transition text-sm flex items-center justify-center gap-2 border border-indigo-100"
                 >
-                    Chat
+                    Chat <UnreadBadge room={meeting._id} />
                 </Link>
 
                 <SessionDetails session={meeting} now={now} />

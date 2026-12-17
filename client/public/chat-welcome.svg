@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" fill="none">
+  <defs>
+    <linearGradient id="ink" x1="88" y1="42" x2="177" y2="151" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#818cf8"/><stop offset=".56" stop-color="#5749ee"/><stop offset="1" stop-color="#3730a3"/>
+    </linearGradient>
+    <filter id="shade" x="-40%" y="-40%" width="190%" height="210%">
+      <feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#312e81" flood-opacity=".16"/>
+    </filter>
+  </defs>
+  <circle cx="157" cy="109" r="104" fill="#e5e7ff"/>
+  <circle cx="157" cy="109" r="88" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 6"/>
+  <path d="M36 149C-1 103 91 75 74 127S4 72 174 82C245 86 292 77 278 40" stroke="#918bf4" stroke-dasharray="5 6" stroke-linecap="round" stroke-width="2"/>
+  <g filter="url(#shade)">
+    <g transform="rotate(-9 132 94)">
+      <path d="M62 73Q62 44 91 44H171Q200 44 200 73V108Q200 137 171 137H116L83 158V136Q62 132 62 108Z" fill="url(#ink)" stroke="#ffffff" stroke-width="3"/>
+      <path d="M90 78H166M90 99H135" stroke="white" stroke-width="9" stroke-linecap="round"/>
+    </g>
+    <g transform="rotate(8 201 141)">
+      <path d="M142 126Q142 101 167 101H231Q256 101 256 126V148Q256 170 236 173V191L208 174H167Q142 174 142 149Z" fill="white"/>
+      <g fill="#5145e5"><circle cx="175" cy="138" r="7"/><circle cx="199" cy="138" r="7"/><circle cx="223" cy="138" r="7"/></g>
+    </g>
+  </g>
+  <path d="m222 38 63-23-21 55-13-21z" fill="#14b8a6"/>
+  <path d="m251 49 34-34-42 28 2 21z" fill="#99f6e4"/>
+  <path d="M50 33Q52 48 67 50Q52 52 50 67Q48 52 33 50Q48 48 50 33ZM277 133Q279 144 290 146Q279 148 277 159Q275 148 264 146Q275 144 277 133Z" fill="#fbbf24"/>
+  <circle cx="67" cy="179" r="6" fill="#2dd4bf"/><circle cx="297" cy="98" r="4" fill="#a5b4fc"/>
+</svg>

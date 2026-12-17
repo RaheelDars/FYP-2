@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Clock, MessageSquare, User, Video } from 'lucide-react';
 import { countdown } from './SessionTime';
 import SessionDetails from './SessionDetails';
+import { UnreadBadge } from './Inbox';
 
 const statusStyles = {
     completed: 'bg-emerald-50 text-emerald-800',
@@ -66,7 +67,7 @@ export default function SessionPanel({ session, userId, now = Date.now(), status
                         <Video size={16} />Join Meet
                     </a>}
                     {session.subject && <Link className="btn-secondary px-3 py-2" to={'/chat?' + new URLSearchParams({room: session._id, name: participant?.name || 'Chat'})}>
-                        <MessageSquare size={15} />Chat
+                        <MessageSquare size={15} />Chat <UnreadBadge room={session._id} />
                     </Link>}
                     <SessionDetails session={session} status={status} now={now} />
                 </div>}

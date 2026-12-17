@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const WithdrawalSchema = new mongoose.Schema({
     mentor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     amount: { type: Number, required: true },
+    currency: { type: String, enum: ['PKR', 'USD'], required: true },
     method: { type: String, enum: ['paypal', 'bank', 'b2c'], required: true },
     details: {
         paypalEmail: String,

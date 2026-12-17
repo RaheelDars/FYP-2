@@ -71,7 +71,7 @@ export default function Rewards() {
                     <div className="flex items-start justify-between gap-4">
                         <div className="flex-1">
                             <div className="flex flex-wrap items-center gap-2 mb-1">
-                                <h3 className="font-semibold text-slate-800 uppercase tracking-tight">$100 Cash Payout</h3>
+                                <h3 className="font-semibold text-slate-800 uppercase tracking-tight">PKR 100 Cash Payout</h3>
                                 {profile?.points >= 1000 ? (
                                     <span className="text-xs bg-emerald-500 text-white px-2 py-0.5 rounded font-semibold">READY</span>
                                 ) : (
@@ -80,10 +80,10 @@ export default function Rewards() {
                                     </span>
                                 )}
                             </div>
-                            <p className="text-sm text-slate-600">Trade 1000 XP points for an immediate $100 balance boost.</p>
+                            <p className="text-sm text-slate-600">Trade 1000 XP points for an immediate PKR 100 balance boost.</p>
                         </div>
                         <div className="w-12 h-12 bg-white rounded-xl shadow-sm border border-emerald-100 flex items-center justify-center text-2xl text-emerald-600 font-bold">
-                            $
+                            Rs
                         </div>
                     </div>
                     <button
@@ -94,7 +94,7 @@ export default function Rewards() {
                             : 'bg-slate-200 text-slate-600 cursor-not-allowed'
                             }`}
                     >
-                        {profile?.points >= 1000 ? 'Claim $100 Cash' : 'Locked'}
+                        {profile?.points >= 1000 ? 'Claim PKR 100 Cash' : 'Locked'}
                     </button>
                 </div>
 

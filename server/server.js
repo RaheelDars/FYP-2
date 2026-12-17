@@ -74,6 +74,7 @@ const connectDB = async () => {
   }
 };
 
+const Meeting = require('./models/Meeting');
 const canAccessRoom = require('./services/chatAccess');
 const jwt = require('jsonwebtoken');
 const User = require('./models/User');
@@ -114,11 +115,31 @@ io.on('connection', socket => {
           typeof data.message !== 'string' || !data.message.trim() || data.message.length > 4000) {
         return respond(false);
       }
+      let participants = [];
+      if (/^[a-f0-9]{24}_[a-f0-9]{24}$/i.test(data.room)) {
+        participants = data.room.split('_');
+      } else if (/^[a-f0-9]{24}$/i.test(data.room)) {
+        const meeting = await Meeting.findOne({ _id: data.room, $or: [{ learner: user.id }, { mentor: user.id }] });
+        if (!meeting) return respond(false);
+        participants = [String(meeting.learner), String(meeting.mentor)];
+      }
       const message = await Message.create({
+        unreadFor: participants.find(id => id !== user.id),
         room: data.room, sender: user.id, senderName: user.name, message: data.message.trim(),
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       });
       io.to('chat:' + data.room).emit('receive_message', message);
+      for (const id of participants) {
+        const accounts = io.sockets.adapter.rooms.get('account:' + id);
+        for (const socketId of accounts || []) {
+          const recipient = io.sockets.sockets.get(socketId);
+          if (recipient && Date.now() < recipient.data.exp * 1000) {
+            recipient.emit('inbox_changed', {
+              room: data.room, sender: user.id, name: user.name, preview: message.message.slice(0, 100)
+            });
+          }
+        }
+      }
       respond(true);
     } catch {
       respond(false);

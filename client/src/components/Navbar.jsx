@@ -1,3 +1,4 @@
+import { UnreadBadge, useInbox } from './Inbox';
 import BrandLink from './BrandLink';
 import { displayName } from '../displayName';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
@@ -7,6 +8,7 @@ import { useEffect, useState } from 'react';
 const Navbar = ({ openWorkspace }) => {
     const navigate = useNavigate();
     const location = useLocation();
+    const { total } = useInbox();
     const landing = location.pathname === '/';
     const token = localStorage.getItem('token');
     const user = JSON.parse(localStorage.getItem('user'));
@@ -46,7 +48,7 @@ const Navbar = ({ openWorkspace }) => {
         <Link key={to} to={to} aria-current={isActive(to) ? 'page' : undefined}
             className="p2p-nav-link">
             <Icon aria-hidden="true" size={17} className="lg:hidden xl:block" />
-            {label}
+            {label}{to === '/chat' && <UnreadBadge />}
         </Link>
     ));
 
@@ -91,6 +93,11 @@ const Navbar = ({ openWorkspace }) => {
                     ) : authLinks}
                 </div>
 
+                {token && total > 0 && <Link to="/chat" aria-label={total + ' unread messages'}
+                    className={'relative ml-auto mr-4 p-2 text-primary-700 ' + (landing ? '' : 'lg:hidden')}>
+                    <MessageCircle size={23} />
+                    <UnreadBadge className="absolute -top-1 -right-2" />
+                </Link>}
                 {/* Mobile Menu Button */}
                 <button
                     aria-label="Navigation menu" aria-expanded={openWorkspace ? undefined : isMenuOpen} aria-haspopup={openWorkspace ? 'dialog' : undefined}

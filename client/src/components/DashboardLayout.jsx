@@ -1,28 +1,29 @@
+import { UnreadBadge } from './Inbox';
 import { useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-    LayoutDashboard, Calendar, User, CreditCard, X, LogOut,
+    LayoutDashboard, CalendarDays, User, Wallet, Layers, ChevronRight, X, LogOut,
     MessageSquare, Trophy, Search, HelpCircle
 } from 'lucide-react';
 import Navbar from './Navbar';
 import Footer from './Footer';
 
 const sections = [
-    { title: 'Overview', icon: LayoutDashboard, links: [['/dashboard']] },
-    { title: 'Sessions', icon: Calendar, links: [
+    { title: 'Overview', icon: LayoutDashboard, tone: 'bg-indigo-50 text-indigo-700', links: [['/dashboard']] },
+    { title: 'Sessions', icon: CalendarDays, tone: 'bg-sky-50 text-sky-700', links: [
         ['/dashboard/sessions', 'Upcoming'], ['/meetings', 'Meetings'], ['/dashboard/activity', 'History']
     ] },
-    { title: 'Chat', icon: MessageSquare, links: [['/chat']] },
-    { title: 'Earnings', icon: CreditCard, mentorOnly: true, links: [
+    { title: 'Chat', icon: MessageSquare, tone: 'bg-violet-50 text-violet-700', links: [['/chat']] },
+    { title: 'Earnings', icon: Wallet, tone: 'bg-emerald-50 text-emerald-700', mentorOnly: true, links: [
         ['/dashboard/earnings', 'Balance'], ['/dashboard/rewards', 'Rewards']
     ] },
-    { title: 'My Profile', icon: User, links: [['/dashboard/profile']] }
+    { title: 'My Profile', icon: User, tone: 'bg-amber-50 text-amber-700', links: [['/dashboard/profile']] }
 ];
 
 const mobileLinks = [
-    { title: 'Find Mentors', icon: Search, links: [['/find-mentor']] },
-    { title: 'Leaderboard', icon: Trophy, links: [['/leaderboard']] },
-    { title: 'Help Center', icon: HelpCircle, links: [['/help']] }
+    { title: 'Find Mentors', icon: Search, tone: 'bg-sky-50 text-sky-700', links: [['/find-mentor']] },
+    { title: 'Leaderboard', icon: Trophy, tone: 'bg-amber-50 text-amber-700', links: [['/leaderboard']] },
+    { title: 'Help Center', icon: HelpCircle, tone: 'bg-indigo-50 text-indigo-700', links: [['/help']] }
 ];
 
 function Sidebar({ items, active, close }) {
@@ -34,22 +35,37 @@ function Sidebar({ items, active, close }) {
     }
 
     return (
-        <nav aria-label="Dashboard" className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between px-3 mb-3">
-                <span className="text-xs font-semibold tracking-wider uppercase text-slate-500">Workspace</span>
-                {close && <button onClick={close} aria-label="Close menu" className="p-2"><X size={20} /></button>}
+        <nav aria-label="Dashboard" className="px-3 py-6">
+            <div className="flex items-center gap-2.5 px-3 mb-5">
+                <Layers aria-hidden="true" size={17} className="text-indigo-600" />
+                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-slate-500">Workspace</span>
+                <span className="h-px flex-1 bg-indigo-100" />
+                {close && <button onClick={close} aria-label="Close menu" className="rounded-full p-2 hover:bg-indigo-100 text-slate-600"><X size={19} /></button>}
             </div>
-            {(close ? [...items, ...mobileLinks] : items).map(item => (
-                <Link key={item.title} to={item.links[0][0]} onClick={close}
-                    aria-current={active === item ? 'location' : undefined}
-                    className={'flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium transition-colors ' +
-                        (active === item ? 'text-primary-700 bg-primary-50 ring-1 ring-inset ring-primary-100' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50')}>
-                    <item.icon size={18} />{item.title}
-                </Link>
-            ))}
-            {close && <button className="flex items-center gap-3 px-3 py-3 text-sm text-slate-600" onClick={logout}>
-                <LogOut size={18} />Logout
-            </button>}
+            <div className="space-y-2">
+                {(close ? [...items, ...mobileLinks] : items).map(item => {
+                    const selected = active === item;
+                    return <Link key={item.title} to={item.links[0][0]} onClick={close}
+                        aria-current={selected ? 'location' : undefined}
+                        className={'group relative isolate flex items-center gap-2.5 rounded-2xl p-2.5 text-sm transition-colors ' +
+                            (selected
+                                ? 'bg-gradient-to-r from-primary-800 to-primary-600 text-white font-semibold shadow-md shadow-indigo-200/80'
+                                : 'text-slate-700 font-medium hover:bg-indigo-50 hover:text-indigo-800')}>
+                        <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-xl motion-safe:transition-transform motion-safe:group-hover:scale-105 ' +
+                            (selected ? 'bg-white/20 text-white ring-1 ring-inset ring-white/20' : item.tone)}>
+                            <item.icon aria-hidden="true" size={19} />
+                        </span>
+                        {item.title}
+                        {item.title === 'Chat' ? <UnreadBadge className="ml-auto mr-1" /> :
+                            selected && <ChevronRight aria-hidden="true" size={16} className="ml-auto text-indigo-100" />}
+                    </Link>;
+                })}
+            </div>
+            {close && <div className="mt-5 pt-4 border-t border-slate-200">
+                <button className="flex w-full items-center gap-2.5 p-2.5 rounded-2xl text-sm font-medium text-rose-700 hover:bg-rose-50" onClick={logout}>
+                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-rose-50"><LogOut size={18} /></span>Logout
+                </button>
+            </div>}
         </nav>
     );
 }
@@ -78,12 +94,12 @@ export default function DashboardLayout() {
         <>
             <Navbar openWorkspace={() => menu.current.showModal()} />
             <div className="flex-1 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)]">
-                <aside className="hidden lg:block border-r border-slate-200 bg-white">
-                    <div className="sticky top-[65px] pt-4 max-h-[calc(100dvh-65px)] overflow-y-auto">
+                <aside className="hidden lg:block border-r border-indigo-100/80 bg-gradient-to-b from-indigo-50/60 via-white to-white">
+                    <div className="sticky top-[65px] max-h-[calc(100dvh-65px)] overflow-y-auto">
                         <Sidebar items={items} active={active} />
                     </div>
                 </aside>
-                <dialog ref={menu} aria-label="Dashboard navigation" className="m-0 h-[100dvh] max-h-none w-72 max-w-[90vw] backdrop:bg-slate-900/40">
+                <dialog ref={menu} aria-label="Dashboard navigation" className="m-0 h-[100dvh] max-h-none w-72 max-w-[90vw] bg-gradient-to-b from-indigo-50 via-white to-white rounded-r-3xl shadow-xl backdrop:bg-slate-900/40 backdrop:backdrop-blur-sm">
                     <Sidebar items={items} active={active} close={() => menu.current.close()} />
                 </dialog>
                 <main className="w-full min-w-0 mx-auto max-w-6xl px-4 sm:px-8 pb-10 [overflow-wrap:anywhere]">
